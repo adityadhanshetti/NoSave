@@ -16,11 +16,14 @@ from fastapi.middleware.cors import CORSMiddleware
 import structlog
 from app.core.config import settings
 from app.core.database import init_db
+import asyncio
 from app.api.health import router as health_router
 from app.api.ingest import router as ingest_router
 from app.api.query import router as query_router
 from app.api.documents import router as documents_router
 from app.api.chats import router as chats_router
+from app.api.temporary_chat import router as temporary_chat_router
+from app.temporary.manager import temporary_session_manager
 
 logger = structlog.get_logger(__name__)
 
@@ -29,8 +32,14 @@ logger = structlog.get_logger(__name__)
 async def lifespan(app: FastAPI):
     """Lifespan handler: runs on startup and shutdown."""
     logger.info("Initializing Multimodal RAG Backend", app_name=settings.APP_NAME)
+    
+    # 1. Startup: purge any orphaned temporary directories from previous abrupt crashes
+    orphaned_count = temporary_session_manager.cleanup_orphaned_directories()
+    if orphaned_count > 0:
+        logger.info("Startup cleanup: purged leftover temporary session directories", count=orphaned_count)
+
+    # 2. Startup: Initialize PostgreSQL pgvector extension and all tables
     try:
-        # Initialize PostgreSQL pgvector extension and all tables
         await init_db()
         logger.info("Database, pgvector extension, and tables initialized successfully.")
     except Exception as e:
@@ -38,8 +47,32 @@ async def lifespan(app: FastAPI):
             "Database initialization failed. Ensure docker-compose pgvector container is running.",
             error=str(e)
         )
+
+    # 3. Startup: Launch background worker to periodically clean abandoned/expired temporary sessions
+    async def periodic_temp_cleanup():
+        while True:
+            try:
+                await asyncio.sleep(settings.TEMPORARY_CLEANUP_INTERVAL_SECONDS)
+                expired_count = await temporary_session_manager.cleanup_expired_sessions()
+                if expired_count > 0:
+                    logger.info("Periodic cleanup: purged expired temporary chat sessions", count=expired_count)
+            except asyncio.CancelledError:
+                break
+            except Exception as err:
+                logger.error("Error in periodic temporary cleanup worker", error=str(err))
+
+    cleanup_task = asyncio.create_task(periodic_temp_cleanup())
+
     yield
+
+    # 4. Shutdown: cancel background worker and burn all active temporary data
     logger.info("Shutting down Multimodal RAG Backend")
+    cleanup_task.cancel()
+    try:
+        await cleanup_task
+    except asyncio.CancelledError:
+        pass
+    temporary_session_manager.cleanup_all()
 
 
 app = FastAPI(
@@ -67,6 +100,7 @@ app.include_router(ingest_router)
 app.include_router(query_router)
 app.include_router(documents_router)
 app.include_router(chats_router)
+app.include_router(temporary_chat_router)
 
 
 @app.get("/")

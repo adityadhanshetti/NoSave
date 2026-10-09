@@ -19,7 +19,10 @@ import {
   createChatSession, 
   getChatSession, 
   deleteChatSession,
-  updateChatSession
+  updateChatSession,
+  createTemporaryChatSession,
+  getTemporaryChatSession,
+  deleteTemporaryChatSession
 } from './services/api';
 
 function AppContent() {
@@ -31,6 +34,8 @@ function AppContent() {
       return null;
     }
   });
+  const [activeTemporarySession, setActiveTemporarySession] = useState(null);
+  const [isTemporaryMode, setIsTemporaryMode] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isOnDeviceModalOpen, setIsOnDeviceModalOpen] = useState(false);
@@ -98,8 +103,58 @@ function AppContent() {
   } = useQuery({
     queryKey: ['chat', activeSessionId],
     queryFn: () => getChatSession(activeSessionId),
-    enabled: !!activeSessionId,
+    enabled: !!activeSessionId && !isTemporaryMode,
   });
+
+  // 2b. Temporary Chat Session Query (Zero Permanent Storage)
+  const { 
+    data: tempChatData,
+    refetch: refetchTempChat 
+  } = useQuery({
+    queryKey: ['temp-chat', activeTemporarySession?.id],
+    queryFn: () => getTemporaryChatSession(activeTemporarySession.id, activeTemporarySession.token),
+    enabled: !!activeTemporarySession?.id && isTemporaryMode,
+    refetchInterval: 12000,
+  });
+
+  // Temporary Chat Handlers
+  const handleStartTemporaryChat = async () => {
+    try {
+      const session = await createTemporaryChatSession(30);
+      setActiveTemporarySession(session);
+      setIsTemporaryMode(true);
+      setActiveTab('studio');
+    } catch (err) {
+      alert('Failed to start temporary chat: ' + err.message);
+    }
+  };
+
+  const handleEndTemporaryChat = async () => {
+    if (!activeTemporarySession) return;
+    const sessId = activeTemporarySession.id;
+    const token = activeTemporarySession.token;
+    try {
+      await deleteTemporaryChatSession(sessId, token);
+    } catch (err) {
+      console.warn('Error deleting temporary session:', err);
+    } finally {
+      setActiveTemporarySession(null);
+      setIsTemporaryMode(false);
+      queryClient.removeQueries({ queryKey: ['temp-chat', sessId] });
+      if (!activeSessionId && sessions.length > 0) {
+        setActiveSessionId(sessions[0].id);
+      }
+    }
+  };
+
+  const handleToggleTemporaryMode = () => {
+    if (activeTemporarySession) {
+      setIsTemporaryMode(true);
+      setActiveTab('studio');
+    } else {
+      handleStartTemporaryChat();
+    }
+  };
 
   // 3. Create Session Mutation (Optimistic cache update to prevent race conditions)
   const createChatMutation = useMutation({
@@ -109,6 +164,7 @@ function AppContent() {
       queryClient.setQueryData(['chats'], (old = []) => [newSession, ...old.filter(s => s.id !== newSession.id)]);
       // Pre-seed empty messages list for the new session
       queryClient.setQueryData(['chat', newSession.id], { ...newSession, messages: [] });
+      setIsTemporaryMode(false);
       setActiveSessionId(newSession.id);
       setActiveTab('studio');
       // Invalidate to synchronize with PostgreSQL database
@@ -147,10 +203,12 @@ function AppContent() {
   });
 
   const handleNewChat = () => {
+    setIsTemporaryMode(false);
     createChatMutation.mutate();
   };
 
   const handleSelectSession = (id) => {
+    setIsTemporaryMode(false);
     setActiveSessionId(id);
     setActiveTab('studio');
   };
@@ -165,6 +223,10 @@ function AppContent() {
   };
 
   const handleConversationUpdated = (newSessionId) => {
+    if (isTemporaryMode) {
+      refetchTempChat();
+      return;
+    }
     const targetId = newSessionId || activeSessionId;
     if (newSessionId && newSessionId !== activeSessionId) {
       setActiveSessionId(newSessionId);
@@ -287,6 +349,10 @@ function AppContent() {
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
         onOpenAudit={() => setIsOnDeviceModalOpen(true)}
+        isTemporaryActive={isTemporaryMode}
+        hasActiveTemporarySession={!!activeTemporarySession}
+        onStartTemporaryChat={handleToggleTemporaryMode}
+        onEndTemporaryChat={handleEndTemporaryChat}
       />
 
       {/* Main Content Arena */}
@@ -304,11 +370,16 @@ function AppContent() {
         <main className="flex-1 flex overflow-hidden">
           {activeTab === 'studio' && (
             <QueryStudio 
-              sessionId={activeSessionId}
-              sessionMessages={activeSessionData?.messages || []}
+              sessionId={isTemporaryMode ? activeTemporarySession?.id : activeSessionId}
+              sessionMessages={isTemporaryMode ? (tempChatData?.messages || []) : (activeSessionData?.messages || [])}
               onConversationUpdated={handleConversationUpdated}
               documents={documents}
               onNavigateToVault={() => setActiveTab('vault')}
+              isTemporary={isTemporaryMode}
+              temporarySession={activeTemporarySession}
+              temporaryData={tempChatData}
+              onEndTemporaryChat={handleEndTemporaryChat}
+              onTemporaryUpdated={refetchTempChat}
             />
           )}
 

@@ -67,6 +67,12 @@ async def create_chat_session(
 @router.get("/{session_id}")
 async def get_chat_session(session_id: str, db: AsyncSession = Depends(get_db)):
     """Retrieve full conversation history for a chat session from PostgreSQL."""
+    if session_id.startswith("temp_"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, 
+            detail="Temporary chat sessions are isolated and never saved in persistent database."
+        )
+
     stmt = (
         select(ChatSession)
         .options(selectinload(ChatSession.messages))

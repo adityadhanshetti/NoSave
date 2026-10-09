@@ -18,8 +18,10 @@ secret.json
 *.db
 *.sqlite3
 
-#local media
-./data
+#local media & temporary sessions
+./data/uploads
+./data/temp_sessions
+data/
 
 # Testing, coverage, and linting
 .pytest_cache/

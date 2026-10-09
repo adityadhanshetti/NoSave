@@ -12,9 +12,13 @@ import {
   Plus,
   Cpu,
   Zap,
-  BarChart2
+  BarChart2,
+  EyeOff,
+  Flame,
+  Paperclip,
+  FileText
 } from 'lucide-react';
-import { streamQueryText } from '../services/api';
+import { streamQueryText, streamTemporaryQueryText, uploadTemporaryFile } from '../services/api';
 import MarkdownRenderer from './MarkdownRenderer';
 import { 
   STARTER_PROMPTS, 
@@ -27,7 +31,12 @@ export default function QueryStudio({
   sessionMessages = [],
   onConversationUpdated,
   documents = [],
-  onNavigateToVault
+  onNavigateToVault,
+  isTemporary = false,
+  temporarySession = null,
+  temporaryData = null,
+  onEndTemporaryChat,
+  onTemporaryUpdated
 }) {
   const [inputText, setInputText] = useState('');
   const [selectedDocId, setSelectedDocId] = useState('');
@@ -35,9 +44,32 @@ export default function QueryStudio({
   const [imagePreview, setImagePreview] = useState(null);
   const [isStreamingActive, setIsStreamingActive] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(null);
+  const [tempUploadState, setTempUploadState] = useState(null); // { isUploading, progress, fileName, error }
 
   // Transient streaming state
   const [liveStreamMsg, setLiveStreamMsg] = useState(null);
+
+  // Ephemeral document upload handler for temporary chats
+  const handleTempFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !temporarySession?.id) return;
+    setTempUploadState({ isUploading: true, progress: 0, fileName: file.name });
+    try {
+      await uploadTemporaryFile(
+        temporarySession.id,
+        file,
+        temporarySession.token,
+        (percent) => {
+          setTempUploadState(prev => prev ? { ...prev, progress: percent } : null);
+        }
+      );
+      setTempUploadState(null);
+      onTemporaryUpdated?.();
+    } catch (err) {
+      setTempUploadState({ isUploading: false, error: err.message, fileName: file.name });
+      setTimeout(() => setTempUploadState(null), 3500);
+    }
+  };
 
   // Inspected source modal/drawer & Context Window Inspector
   const [inspectedSource, setInspectedSource] = useState(null);
@@ -177,6 +209,50 @@ export default function QueryStudio({
     let accumulatedContent = '';
     let currentActiveSessionId = sessionId;
 
+    if (isTemporary && temporarySession?.id) {
+      await streamTemporaryQueryText({
+        sessionId: temporarySession.id,
+        sessionToken: temporarySession.token,
+        query: currentText,
+        documentId: selectedDocId || null,
+        imageFile: currentImg,
+        onMeta: (meta) => {
+          setLiveStreamMsg((prev) => prev ? {
+            ...prev,
+            assistant: {
+              ...prev.assistant,
+              sources: meta.sources || [],
+              route: meta.route || '',
+              confidence: meta.confidence || 0,
+              context_window: meta.context_window || null
+            }
+          } : null);
+        },
+        onToken: (token) => {
+          accumulatedContent += token;
+          setLiveStreamMsg((prev) => prev ? {
+            ...prev,
+            assistant: {
+              ...prev.assistant,
+              content: accumulatedContent
+            }
+          } : null);
+        },
+        onDone: () => {
+          setIsStreamingActive(false);
+          setLiveStreamMsg(null);
+          onTemporaryUpdated?.();
+        },
+        onError: (errMsg) => {
+          setIsStreamingActive(false);
+          setLiveStreamMsg(null);
+          alert('Temporary query failed: ' + errMsg);
+          onTemporaryUpdated?.();
+        }
+      });
+      return;
+    }
+
     await streamQueryText({
       query: currentText,
       sessionId: sessionId,
@@ -227,9 +303,77 @@ export default function QueryStudio({
     <div className="flex-1 flex overflow-hidden relative bg-[var(--bg)]">
       {/* Central Chat Arena */}
       <div className="flex-1 flex flex-col min-w-0 h-full">
+        {/* Temporary Incognito Session Banner */}
+        {isTemporary && (
+          <div className="bg-amber-500/10 border-b border-amber-500/25 px-4 md:px-8 py-2.5 flex items-center justify-between text-xs text-amber-500 flex-shrink-0 animate-in fade-in duration-200">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-6 h-6 rounded-full bg-amber-500/20 flex items-center justify-center flex-shrink-0">
+                <EyeOff className="w-3.5 h-3.5 text-amber-500" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold tracking-tight">Temporary Chat Active</span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 font-semibold uppercase">
+                    Zero-Trace
+                  </span>
+                </div>
+                <p className="text-[11px] text-amber-500/80 truncate hidden sm:block">
+                  Completely isolated session. Messages, uploaded files, and embeddings are never permanently saved.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 flex-shrink-0">
+              {temporaryData?.expires_at && (
+                <span className="text-[11px] font-mono text-amber-500/80 hidden md:inline">
+                  TTL: {Math.max(1, Math.round((new Date(temporaryData.expires_at) - new Date()) / 60000))}m remaining
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={onEndTemporaryChat}
+                className="px-3 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 font-semibold rounded-[var(--r-md)] text-xs flex items-center gap-1.5 border border-amber-500/35 transition-all cursor-pointer shadow-xs"
+                title="End session and purge all temporary files & messages immediately"
+              >
+                <Flame className="w-3.5 h-3.5 text-amber-400" />
+                <span>End & Purge Chat</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Messages Feed */}
         <div className="flex-1 overflow-y-auto px-4 md:px-12 py-6 space-y-6">
           {displayMessages.length === 0 ? (
+            isTemporary ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-6 max-w-xl mx-auto vault-ambient-glow">
+                <div className="w-14 h-14 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mb-4 shadow-md text-amber-500">
+                  <EyeOff className="w-7 h-7" />
+                </div>
+
+                <h2 className="font-display text-3xl md:text-4xl text-[var(--text)] tracking-tight mb-2">
+                  Temporary Incognito Session
+                </h2>
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed max-w-md mb-6">
+                  Zero permanent traces. Supported documents, images, and queries run in local isolated memory and are purged automatically when ended.
+                </p>
+
+                <div className="grid grid-cols-3 gap-2.5 w-full text-center mb-6">
+                  <div className="p-3 rounded-[var(--r-md)] bg-[var(--surface-1)] border border-[var(--border)]">
+                    <div className="text-[11px] font-semibold text-amber-500 mb-0.5">Zero Storage</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">No DB or disk traces</div>
+                  </div>
+                  <div className="p-3 rounded-[var(--r-md)] bg-[var(--surface-1)] border border-[var(--border)]">
+                    <div className="text-[11px] font-semibold text-amber-500 mb-0.5">Isolated RAM</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">Ephemeral in-memory RAG</div>
+                  </div>
+                  <div className="p-3 rounded-[var(--r-md)] bg-[var(--surface-1)] border border-[var(--border)]">
+                    <div className="text-[11px] font-semibold text-amber-500 mb-0.5">Auto-Purge</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">Wiped on Exit or TTL</div>
+                  </div>
+                </div>
+              </div>
+            ) : (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 max-w-xl mx-auto vault-ambient-glow">
               <img 
                 src="/logo/nosave-mark.svg" 
@@ -274,6 +418,7 @@ export default function QueryStudio({
                 </button>
               )}
             </div>
+          )
           ) : (
             displayMessages.map((msg, idx) => {
               const isUser = msg.role === 'user';
@@ -461,6 +606,36 @@ export default function QueryStudio({
               </div>
             )}
 
+            {/* Ephemeral Document Upload / Active File Indicator */}
+            {isTemporary && temporaryData?.documents && temporaryData.documents.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-2 py-1 mb-1.5 rounded-[var(--r-sm)] bg-amber-500/10 border border-amber-500/20 text-[10px] font-mono text-amber-500">
+                <span className="font-semibold flex items-center gap-1">
+                  <FileText className="w-3 h-3" /> Ephemeral Docs:
+                </span>
+                {temporaryData.documents.map(d => (
+                  <span key={d.id} className="bg-amber-500/20 px-1.5 py-0.5 rounded text-amber-400">
+                    {d.filename} ({d.chunks_count} chunks)
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Temporary upload in-progress or error bar */}
+            {tempUploadState && (
+              <div className="flex items-center justify-between px-2.5 py-1 mb-1.5 rounded-[var(--r-sm)] bg-[var(--surface-2)] border border-[var(--border)] text-[10px] font-mono">
+                <div className="flex items-center gap-2 truncate">
+                  <FileText className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span className="truncate">{tempUploadState.fileName}</span>
+                  {tempUploadState.isUploading && (
+                    <span className="text-[var(--accent)] font-semibold">{tempUploadState.progress}%</span>
+                  )}
+                  {tempUploadState.error && (
+                    <span className="text-red-500 font-semibold">{tempUploadState.error}</span>
+                  )}
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleTextSubmit} className="flex flex-col gap-1.5">
               <textarea
                 ref={textareaRef}
@@ -479,7 +654,7 @@ export default function QueryStudio({
               />
 
               <div className="flex items-center justify-between pt-1 border-t border-[var(--border)]">
-                {/* Left tools: Attach Image, Filter Document */}
+                {/* Left tools: Attach Image, Ephemeral Doc, Filter Document */}
                 <div className="flex items-center gap-1 text-[var(--text-muted)]">
                   {/* Image Attachment Button */}
                   <label 
@@ -490,14 +665,36 @@ export default function QueryStudio({
                     <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
                   </label>
 
-                  {/* Optional Document constraint */}
-                  {documents && documents.length > 0 && (
+                  {/* Ephemeral Document Upload Button (Temporary Chat Only) */}
+                  {isTemporary && (
+                    <label 
+                      className="p-1.5 rounded-[var(--r-sm)] hover:bg-amber-500/15 text-amber-500/90 hover:text-amber-400 cursor-pointer transition-colors relative" 
+                      title="Upload ephemeral document (PDF, DOCX, TXT, Excel, CSV) - parsed & indexed in-memory only"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                      <input 
+                        type="file" 
+                        accept=".pdf,.docx,.txt,.csv,.xlsx,.xls,.json,.md" 
+                        onChange={handleTempFileUpload} 
+                        className="hidden" 
+                        disabled={!!tempUploadState?.isUploading}
+                      />
+                    </label>
+                  )}
+
+                  {/* Optional Document constraint (Combined temporary + permanent documents) */}
+                  {((documents && documents.length > 0) || (temporaryData?.documents && temporaryData.documents.length > 0)) && (
                     <select
                       value={selectedDocId}
                       onChange={(e) => setSelectedDocId(e.target.value)}
                       className="bg-transparent border-0 text-[11px] font-mono text-[var(--text-muted)] hover:text-[var(--text)] focus:outline-none cursor-pointer pr-1 py-1"
                     >
                       <option value="" className="bg-[var(--surface-1)] text-[var(--text)]">All Knowledge</option>
+                      {temporaryData?.documents?.map((d) => (
+                        <option key={d.id} value={d.id} className="bg-[var(--surface-1)] text-amber-500 font-semibold">
+                          [Temp] {d.filename}
+                        </option>
+                      ))}
                       {documents.map((d) => (
                         <option key={d.id} value={d.id} className="bg-[var(--surface-1)] text-[var(--text)]">
                           {d.filename}

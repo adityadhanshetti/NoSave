@@ -20,6 +20,11 @@ router = APIRouter(prefix="/api/query", tags=["Query"])
 async def get_or_create_session(session_id: Optional[str], default_title: str, db: AsyncSession) -> ChatSession:
     """Retrieves or creates a persistent chat session in PostgreSQL."""
     if session_id:
+        if session_id.startswith("temp_"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Temporary chat sessions must use /api/temp-chat to enforce zero-permanent-storage policy."
+            )
         stmt = select(ChatSession).where(ChatSession.id == session_id)
         result = await db.execute(stmt)
         session = result.scalar_one_or_none()
@@ -106,6 +111,8 @@ async def query_text(
             "success": True,
             "data": result
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Text query failed", error=str(e), query=query)
         raise HTTPException(

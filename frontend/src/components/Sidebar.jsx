@@ -16,7 +16,9 @@ import {
   Pencil,
   Check,
   MoreVertical,
-  Clock
+  Clock,
+  EyeOff,
+  Flame
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
@@ -86,7 +88,11 @@ export default function Sidebar({
   documents = [],
   isCollapsed,
   onToggleCollapse,
-  onOpenAudit
+  onOpenAudit,
+  isTemporaryActive = false,
+  hasActiveTemporarySession = false,
+  onStartTemporaryChat,
+  onEndTemporaryChat
 }) {
   const { effectiveTheme } = useTheme();
   const fullLogoSrc = effectiveTheme === 'light' ? '/logo/nosave-logo-light.svg' : '/logo/nosave-logo-dark.svg';
@@ -201,6 +207,51 @@ export default function Sidebar({
             <kbd className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[var(--accent-ink)]/15 text-[var(--accent-ink)] font-normal border border-[var(--accent-ink)]/20">
               {isMac ? '⌘N' : 'Ctrl+N'}
             </kbd>
+          )}
+        </button>
+
+        {/* Temporary Incognito Chat Button */}
+        <button
+          onClick={onStartTemporaryChat}
+          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--r-md)] text-xs transition-all ${
+            isTemporaryActive
+              ? 'bg-amber-500/15 text-amber-500 border border-amber-500/40 font-semibold shadow-xs'
+              : hasActiveTemporarySession
+              ? 'bg-amber-500/10 text-amber-500/90 hover:bg-amber-500/15 border border-amber-500/25'
+              : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] border border-dashed border-[var(--border)]'
+          } ${isCollapsed ? '!px-0 !w-11 !h-9 mx-auto justify-center' : ''}`}
+          title={isCollapsed ? 'Temporary Chat (Incognito)' : 'Start an isolated zero-trace temporary session'}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <EyeOff className={`w-4 h-4 flex-shrink-0 ${isTemporaryActive || hasActiveTemporarySession ? 'text-amber-500' : 'text-[var(--text-muted)]'}`} />
+            {!isCollapsed && (
+              <span className="truncate">
+                {hasActiveTemporarySession ? (isTemporaryActive ? 'Temporary Chat' : 'Resume Temp Chat') : 'Temporary Chat'}
+              </span>
+            )}
+          </div>
+          {!isCollapsed && (
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              {hasActiveTemporarySession ? (
+                <>
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" title="Temporary session active" />
+                  <span
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEndTemporaryChat?.();
+                    }}
+                    className="p-0.5 text-amber-500 hover:text-red-500 hover:bg-red-500/15 rounded cursor-pointer transition-colors"
+                    title="End & Purge Temporary Chat"
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                  </span>
+                </>
+              ) : (
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[var(--surface-2)] text-[var(--text-faint)] border border-[var(--border)]">
+                  0-trace
+                </span>
+              )}
+            </div>
           )}
         </button>
 

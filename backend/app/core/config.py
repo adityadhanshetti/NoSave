@@ -46,12 +46,17 @@ class Settings(BaseSettings):
     CONTEXT_WINDOW_SIZE: int = 16384  
     COMPACTION_THRESHOLD_RATIO: float = 1.0  # Trigger compaction ONLY when the full context window of the model is met (8192 tokens)
 
-    # Ingestion & Storage
+    # Ingestion & Permanent Storage
     UPLOAD_DIR: str = "./data/uploads"
     MAX_FILE_SIZE_MB: int = 50
     CHUNK_SIZE: int = 800
     CHUNK_OVERLAP: int = 150
     TOP_K_RETRIEVAL: int = 10
+
+    # Temporary Chat (Ephemeral / Zero-Trace Isolation)
+    TEMP_SESSIONS_DIR: str = "./data/temp_sessions"
+    TEMPORARY_SESSION_TTL_MINUTES: int = 30
+    TEMPORARY_CLEANUP_INTERVAL_SECONDS: int = 60
 
     class Config:
         env_file = ".env"

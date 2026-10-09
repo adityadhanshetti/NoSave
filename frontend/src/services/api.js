@@ -192,3 +192,146 @@ export async function streamQueryText({
   }
 }
 
+// ==========================================
+// Temporary Chat API (Zero Permanent Storage)
+// ==========================================
+
+export async function createTemporaryChatSession(ttlMinutes = 30) {
+  const res = await fetch(`${BASE_URL}/api/temp-chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ttl_minutes: ttlMinutes }),
+  });
+  if (!res.ok) throw new Error('Failed to create temporary chat session');
+  return res.json();
+}
+
+export async function getTemporaryChatSession(sessionId, sessionToken) {
+  const headers = {};
+  if (sessionToken) headers['X-Session-Token'] = sessionToken;
+  const res = await fetch(`${BASE_URL}/api/temp-chat/${sessionId}`, { headers });
+  if (!res.ok) throw new Error('Failed to fetch temporary chat session');
+  return res.json();
+}
+
+export async function deleteTemporaryChatSession(sessionId, sessionToken) {
+  const headers = {};
+  if (sessionToken) headers['X-Session-Token'] = sessionToken;
+  const res = await fetch(`${BASE_URL}/api/temp-chat/${sessionId}`, {
+    method: 'DELETE',
+    headers,
+  });
+  if (!res.ok) throw new Error('Failed to delete temporary chat session');
+  return res.json();
+}
+
+export function uploadTemporaryFile(sessionId, file, sessionToken, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const formData = new FormData();
+    formData.append('file', file);
+
+    if (xhr.upload) {
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable && e.total > 0) {
+          const percent = Math.min(99, Math.round((e.loaded / e.total) * 100));
+          if (onProgress) onProgress(percent, e.loaded, e.total);
+        }
+      });
+    }
+
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (onProgress) onProgress(100, file.size, file.size);
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          resolve(xhr.responseText);
+        }
+      } else {
+        try {
+          const err = JSON.parse(xhr.responseText);
+          reject(new Error(err.detail || `Upload failed (${xhr.status})`));
+        } catch {
+          reject(new Error(`Upload failed with status ${xhr.status}`));
+        }
+      }
+    });
+
+    xhr.addEventListener('error', () => reject(new Error('Network error during temporary upload')));
+    xhr.addEventListener('abort', () => reject(new Error('Temporary upload was cancelled')));
+
+    xhr.open('POST', `${BASE_URL}/api/temp-chat/${sessionId}/upload`);
+    if (sessionToken) xhr.setRequestHeader('X-Session-Token', sessionToken);
+    xhr.send(formData);
+  });
+}
+
+export async function streamTemporaryQueryText({
+  sessionId,
+  sessionToken,
+  query,
+  documentId = null,
+  imageFile = null,
+  onMeta,
+  onToken,
+  onDone,
+  onError
+}) {
+  const formData = new FormData();
+  formData.append('query', query);
+  if (documentId) formData.append('document_id', documentId);
+  if (imageFile) formData.append('image', imageFile);
+
+  const headers = {};
+  if (sessionToken) headers['X-Session-Token'] = sessionToken;
+
+  try {
+    const res = await fetch(`${BASE_URL}/api/temp-chat/${sessionId}/query/stream`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Temporary streaming query failed');
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() || '';
+
+      for (const block of blocks) {
+        const trimmed = block.trim();
+        if (!trimmed.startsWith('data: ')) continue;
+        const jsonStr = trimmed.slice(6);
+        try {
+          const parsed = JSON.parse(jsonStr);
+          if (parsed.type === 'meta') {
+            onMeta?.(parsed);
+          } else if (parsed.type === 'token') {
+            onToken?.(parsed.token);
+          } else if (parsed.type === 'done') {
+            onDone?.(parsed);
+          } else if (parsed.type === 'error') {
+            onError?.(parsed.error);
+          }
+        } catch (e) {
+          console.error('Error parsing temporary SSE event:', e);
+        }
+      }
+    }
+  } catch (err) {
+    onError?.(err.message || String(err));
+  }
+}
+
