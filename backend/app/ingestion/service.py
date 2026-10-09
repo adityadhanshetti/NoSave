@@ -1,0 +1,125 @@
+import os
+import uuid
+from pathlib import Path
+from typing import Dict, Any, List
+import structlog
+from fastapi import UploadFile
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.config import settings
+from app.storage.models import Document, DocumentChunk
+from app.ingestion.docling_parser import docling_parser
+from app.ingestion.excel_parser import excel_parser
+from app.ingestion.image_processor import image_processor
+from app.providers.ollama_provider import ollama_provider
+
+logger = structlog.get_logger(__name__)
+
+DOC_EXTENSIONS = {".pdf", ".docx", ".doc", ".pptx", ".txt", ".md", ".html"}
+SPREADSHEET_EXTENSIONS = {".xlsx", ".xls", ".xlsm", ".xlsb", ".csv", ".tsv"}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+
+
+class IngestionService:
+    """Orchestrates file upload, media type detection, multimodal extraction,
+    embedding generation via qwen3-embedding:4b, and pgvector persistence.
+    Supported modalities: Documents (PDF/DOCX/TXT/MD), Spreadsheets (XLSX/XLS/CSV), and Images.
+    """
+
+    def __init__(self):
+        self.upload_dir = Path(settings.UPLOAD_DIR)
+        self.upload_dir.mkdir(parents=True, exist_ok=True)
+
+    def detect_file_type(self, filename: str) -> str:
+        ext = Path(filename).suffix.lower()
+        if ext in IMAGE_EXTENSIONS:
+            return "image"
+        if ext in SPREADSHEET_EXTENSIONS:
+            return "spreadsheet"
+        return "document"
+
+    async def ingest_file(self, upload_file: UploadFile, db: AsyncSession) -> Dict[str, Any]:
+        filename = upload_file.filename or "unknown_file"
+        file_ext = Path(filename).suffix.lower()
+        unique_name = f"{uuid.uuid4().hex}_{filename}"
+        saved_path = self.upload_dir / unique_name
+
+        # 1. Save uploaded file to disk
+        content = await upload_file.read()
+        file_size = len(content)
+        saved_path.write_bytes(content)
+
+        file_type = self.detect_file_type(filename)
+        mime_type = upload_file.content_type or "application/octet-stream"
+
+        # 2. Register Document record
+        doc_record = Document(
+            filename=filename,
+            file_type=file_type,
+            mime_type=mime_type,
+            file_path=str(saved_path),
+            file_size_bytes=file_size,
+            status="processing",
+            metadata_json={"original_extension": file_ext}
+        )
+        db.add(doc_record)
+        await db.commit()
+        await db.refresh(doc_record)
+
+        try:
+            # 3. Extract chunks based on modality
+            raw_chunks: List[Dict[str, Any]] = []
+            if file_type == "spreadsheet":
+                raw_chunks = excel_parser.parse(str(saved_path))
+            elif file_type == "document":
+                raw_chunks = docling_parser.parse(str(saved_path))
+            elif file_type == "image":
+                raw_chunks = await image_processor.process(str(saved_path))
+
+            if not raw_chunks:
+                raise ValueError("No extractable content or chunks found in file.")
+
+            # 4. Generate multimodal embeddings via qwen3-embedding:4b
+            texts_to_embed = [c["content"] for c in raw_chunks]
+            logger.info("Generating embeddings for chunks", count=len(texts_to_embed), model=settings.OLLAMA_EMBED_MODEL)
+            embeddings = await ollama_provider.get_embeddings_batch(texts_to_embed)
+
+            # 5. Persist DocumentChunk records into pgvector
+            chunk_entities = []
+            for idx, (raw_c, emb) in enumerate(zip(raw_chunks, embeddings)):
+                chunk_obj = DocumentChunk(
+                    document_id=doc_record.id,
+                    chunk_index=idx,
+                    chunk_type=raw_c.get("chunk_type", "text"),
+                    content=raw_c["content"],
+                    metadata_json=raw_c.get("metadata", {}),
+                    embedding=emb,
+                    page_number=raw_c.get("page_number"),
+                    timestamp_start=raw_c.get("timestamp_start"),
+                    timestamp_end=raw_c.get("timestamp_end")
+                )
+                chunk_entities.append(chunk_obj)
+
+            db.add_all(chunk_entities)
+            doc_record.status = "indexed"
+            doc_record.metadata_json["chunks_count"] = len(chunk_entities)
+            await db.commit()
+
+            logger.info("Successfully indexed document", doc_id=doc_record.id, chunks=len(chunk_entities))
+
+            return {
+                "document_id": doc_record.id,
+                "filename": filename,
+                "file_type": file_type,
+                "chunks_indexed": len(chunk_entities),
+                "status": "indexed"
+            }
+
+        except Exception as e:
+            logger.error("Ingestion failed for file", filename=filename, error=str(e))
+            doc_record.status = "failed"
+            doc_record.error_message = str(e)
+            await db.commit()
+            raise RuntimeError(f"File ingestion failed: {e}")
+
+
+ingestion_service = IngestionService()

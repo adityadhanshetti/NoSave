@@ -1,0 +1,62 @@
+import os
+
+# Enforce 100% offline, local-first operation (zero network requests to Hugging Face Hub)
+os.environ["HF_HUB_OFFLINE"] = "1"
+os.environ["TRANSFORMERS_OFFLINE"] = "1"
+os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
+os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
+
+from pydantic_settings import BaseSettings
+from pydantic import Field
+
+
+class Settings(BaseSettings):
+    # Local-First / Offline flags
+    HF_HUB_OFFLINE: str = "1"
+    TRANSFORMERS_OFFLINE: str = "1"
+    HF_HUB_DISABLE_TELEMETRY: str = "1"
+
+    # Application
+    APP_NAME: str = "Multimodal-RAG-Backend"
+    APP_ENV: str = "development"
+    DEBUG: bool = True
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+
+    # PostgreSQL & pgvector
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5433/multimodal_rag"
+    POSTGRES_USER: str = "postgres"
+    POSTGRES_PASSWORD: str = "postgres"
+    POSTGRES_DB: str = "multimodal_rag"
+    POSTGRES_PORT: int = 5433
+
+    # Ollama Models
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_EMBED_MODEL: str = "qwen3-embedding:4b"
+    OLLAMA_CHAT_MODEL: str = "qwen3:4b"
+    OLLAMA_VL_MODEL: str = "qwen3-vl:4b"
+    EMBEDDING_DIMENSION: int = 2560
+
+    # Similarity Threshold for RAG routing
+    SIMILARITY_THRESHOLD: float = 0.40  # Meaningful relevance cutoff to avoid false grounding
+
+    # Context Window & Compaction
+    CONTEXT_WINDOW_SIZE: int = 16384  
+    COMPACTION_THRESHOLD_RATIO: float = 1.0  # Trigger compaction ONLY when the full context window of the model is met (8192 tokens)
+
+    # Ingestion & Storage
+    UPLOAD_DIR: str = "./data/uploads"
+    MAX_FILE_SIZE_MB: int = 50
+    CHUNK_SIZE: int = 800
+    CHUNK_OVERLAP: int = 150
+    TOP_K_RETRIEVAL: int = 10
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+        extra = "ignore"
+
+
+settings = Settings()

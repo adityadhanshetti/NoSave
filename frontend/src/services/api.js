@@ -1,0 +1,194 @@
+const BASE_URL = '';
+
+// Health
+export async function getHealth() {
+  const res = await fetch(`${BASE_URL}/health`);
+  if (!res.ok) throw new Error('Health check failed');
+  return res.json();
+}
+
+// Documents
+export async function getDocuments() {
+  const res = await fetch(`${BASE_URL}/api/documents`);
+  if (!res.ok) throw new Error('Failed to fetch documents');
+  return res.json();
+}
+
+export async function getDocumentDetails(documentId) {
+  const res = await fetch(`${BASE_URL}/api/documents/${documentId}`);
+  if (!res.ok) throw new Error('Failed to fetch document details');
+  return res.json();
+}
+
+export async function deleteDocument(documentId) {
+  const res = await fetch(`${BASE_URL}/api/documents/${documentId}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error('Failed to delete document');
+  return res.json();
+}
+
+export function ingestFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const formData = new FormData();
+    formData.append('file', file);
+
+    if (xhr.upload) {
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable && e.total > 0) {
+          const percent = Math.min(99, Math.round((e.loaded / e.total) * 100));
+          if (onProgress) onProgress(percent, e.loaded, e.total);
+        }
+      });
+    }
+
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (onProgress) onProgress(100, file.size, file.size);
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          resolve(xhr.responseText);
+        }
+      } else {
+        try {
+          const err = JSON.parse(xhr.responseText);
+          reject(new Error(err.detail || `Upload failed (${xhr.status})`));
+        } catch {
+          reject(new Error(`Upload failed with status ${xhr.status}`));
+        }
+      }
+    });
+
+    xhr.addEventListener('error', () => reject(new Error('Network error during file upload')));
+    xhr.addEventListener('abort', () => reject(new Error('Upload was cancelled')));
+
+    xhr.open('POST', `${BASE_URL}/api/ingest/file`);
+    xhr.send(formData);
+  });
+}
+
+// PostgreSQL Persistent Chat Sessions
+export async function getChatSessions() {
+  const res = await fetch(`${BASE_URL}/api/chats`);
+  if (!res.ok) throw new Error('Failed to fetch chat sessions from database');
+  return res.json();
+}
+
+export async function createChatSession(title = 'New Chat') {
+  const res = await fetch(`${BASE_URL}/api/chats`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+  if (!res.ok) throw new Error('Failed to create chat session in database');
+  return res.json();
+}
+
+export async function getChatSession(sessionId) {
+  const res = await fetch(`${BASE_URL}/api/chats/${sessionId}`);
+  if (!res.ok) throw new Error('Failed to fetch chat messages from database');
+  return res.json();
+}
+
+export async function deleteChatSession(sessionId) {
+  const res = await fetch(`${BASE_URL}/api/chats/${sessionId}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error('Failed to delete chat session from database');
+  return res.json();
+}
+
+export async function updateChatSession(sessionId, title) {
+  const res = await fetch(`${BASE_URL}/api/chats/${sessionId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+  if (!res.ok) throw new Error('Failed to update chat title in database');
+  return res.json();
+}
+
+// Queries (Stream & Text with database session persistence)
+export async function queryText({ query, sessionId = null, documentId = null, imageFile = null }) {
+  const formData = new FormData();
+  formData.append('query', query);
+  if (sessionId) formData.append('session_id', sessionId);
+  if (documentId) formData.append('document_id', documentId);
+  if (imageFile) formData.append('image', imageFile);
+
+  const res = await fetch(`${BASE_URL}/api/query/text`, {
+    method: 'POST',
+    body: formData,
+  });
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Query failed');
+  }
+  return res.json();
+}
+
+export async function streamQueryText({ 
+  query, 
+  sessionId = null, 
+  documentId = null, 
+  imageFile = null, 
+  onMeta, 
+  onToken, 
+  onDone, 
+  onError 
+}) {
+  const formData = new FormData();
+  formData.append('query', query);
+  if (sessionId) formData.append('session_id', sessionId);
+  if (documentId) formData.append('document_id', documentId);
+  if (imageFile) formData.append('image', imageFile);
+
+  try {
+    const res = await fetch(`${BASE_URL}/api/query/stream`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!res.ok) {
+      throw new Error('Streaming query failed');
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() || '';
+
+      for (const block of blocks) {
+        const trimmed = block.trim();
+        if (!trimmed.startsWith('data: ')) continue;
+        const jsonStr = trimmed.slice(6);
+        try {
+          const parsed = JSON.parse(jsonStr);
+          if (parsed.type === 'meta') {
+            onMeta?.(parsed);
+          } else if (parsed.type === 'token') {
+            onToken?.(parsed.token);
+          } else if (parsed.type === 'done') {
+            onDone?.(parsed);
+          } else if (parsed.type === 'error') {
+            onError?.(parsed.error);
+          }
+        } catch (e) {
+          console.error('Error parsing SSE event:', e);
+        }
+      }
+    }
+  } catch (err) {
+    onError?.(err.message || String(err));
+  }
+}
+

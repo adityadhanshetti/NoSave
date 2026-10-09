@@ -18,6 +18,9 @@ secret.json
 *.db
 *.sqlite3
 
+#local media
+./data
+
 # Testing, coverage, and linting
 .pytest_cache/
 .coverage

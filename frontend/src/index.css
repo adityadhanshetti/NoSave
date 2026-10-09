@@ -1,7 +1,413 @@
 @import "tailwindcss";
 
-html,body{
-  padding: 0%;
-  margin: 0%;
+/* ==========================================================================
+   NOSave "Quiet Vault" Typography (Bundled Locally via @fontsource)
+   Zero external network calls, zero CDNs, fully offline.
+   ========================================================================== */
+@import "@fontsource/geist-sans/400.css";
+@import "@fontsource/geist-sans/500.css";
+@import "@fontsource/geist-sans/600.css";
+@import "@fontsource/geist-sans/700.css";
+@import "@fontsource/geist-mono/400.css";
+@import "@fontsource/geist-mono/500.css";
+@import "@fontsource/geist-mono/600.css";
+@import "@fontsource/instrument-serif/400.css";
+
+/* ==========================================================================
+   NOSave Design Tokens
+   Default: Dark ("Quiet Vault" - warm near-black with faint green tint)
+   ========================================================================== */
+:root {
+  /* Surfaces (warm near-black with faint green tint) */
+  --bg:            #0C0D0B;
+  --surface-1:     #121310;
+  --surface-2:     #181A15;
+  --surface-3:     #1F211B;
+  --overlay:       rgba(8, 9, 7, 0.72);
+
+  /* Text */
+  --text:          #ECEAE0;
+  --text-muted:    #9A988B;
+  --text-faint:    #6F6D62;
+
+  /* Borders (alpha-based, organic not mechanical) */
+  --border:        rgba(236, 234, 224, 0.08);
+  --border-strong: rgba(236, 234, 224, 0.16);
+
+  /* Accent: "Signal Lime" — the single brand color */
+  --accent:        #B8F25B;
+  --accent-hover:  #C9F67F;
+  --accent-ink:    #0C0D0B;   /* text on accent */
+  --accent-soft:   rgba(184, 242, 91, 0.12);
+  --accent-ring:   rgba(184, 242, 91, 0.45);
+
+  /* Status */
+  --success:       #5FD39A;
+  --warning:       #F2B84B;
+  --danger:        #F26B5B;
+  --info:          #8FB8F2;
+
+  /* Radius */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --r-pill: 999px;
+
+  /* Elevation (very subtle) */
+  --shadow-1: 0 1px 0 rgba(255,255,255,0.03) inset, 0 1px 2px rgba(0,0,0,0.4);
+  --shadow-2: 0 8px 30px rgba(0,0,0,0.45);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 120ms;
+  --t-base: 200ms;
+  --t-slow: 360ms;
+
+  /* Fonts */
+  --font-sans: 'Geist Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-serif: 'Instrument Serif', Georgia, Cambria, 'Times New Roman', serif;
+}
+
+[data-theme="light"] {
+  --bg:            #F4F3EE;
+  --surface-1:     #FAF9F5;
+  --surface-2:     #FFFFFF;
+  --surface-3:     #EDECE5;
+  --overlay:       rgba(20, 20, 16, 0.4);
+  --text:          #1A1A16;
+  --text-muted:    #5C5B52;
+  --text-faint:    #8A887C;
+  --border:        rgba(26, 26, 22, 0.10);
+  --border-strong: rgba(26, 26, 22, 0.20);
+  --accent:        #3E7A0A;   /* darker lime for contrast on light */
+  --accent-hover:  #336608;
+  --accent-ink:    #FFFFFF;
+  --accent-soft:   rgba(62, 122, 10, 0.10);
+  --accent-ring:   rgba(62, 122, 10, 0.40);
+  --success:       #187A50;
+  --warning:       #7F5900;
+  --danger:        #C23B2B;
+  --info:          #2F5FA8;
+  --shadow-1: 0 1px 2px rgba(26,26,22,0.08);
+  --shadow-2: 0 8px 30px rgba(26,26,22,0.12);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg:            #F4F3EE;
+    --surface-1:     #FAF9F5;
+    --surface-2:     #FFFFFF;
+    --surface-3:     #EDECE5;
+    --overlay:       rgba(20, 20, 16, 0.4);
+    --text:          #1A1A16;
+    --text-muted:    #5C5B52;
+    --text-faint:    #8A887C;
+    --border:        rgba(26, 26, 22, 0.10);
+    --border-strong: rgba(26, 26, 22, 0.20);
+    --accent:        #3E7A0A;
+    --accent-hover:  #336608;
+    --accent-ink:    #FFFFFF;
+    --accent-soft:   rgba(62, 122, 10, 0.10);
+    --accent-ring:   rgba(62, 122, 10, 0.40);
+    --success:       #187A50;
+    --warning:       #7F5900;
+    --danger:        #C23B2B;
+    --info:          #2F5FA8;
+    --shadow-1: 0 1px 2px rgba(26,26,22,0.08);
+    --shadow-2: 0 8px 30px rgba(26,26,22,0.12);
+  }
+}
+
+/* ==========================================================================
+   Base Styles & Reset
+   ========================================================================== */
+* {
   box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  background-color: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Tabular figures for all data/metrics */
+.tabular-nums, .font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Quiet Vault Architectural Dotted Grid Background (Pure CSS, <=4% opacity)
+   Zero external network calls, zero images.
+   ========================================================================== */
+.vault-bg {
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Faint ambient glow for empty states / heroes (radial gradient, <=12% opacity) */
+.vault-ambient-glow {
+  background: radial-gradient(circle at 50% 30%, var(--accent-soft) 0%, transparent 65%);
+}
+
+/* ==========================================================================
+   Typography Helpers
+   ========================================================================== */
+.font-display {
+  font-family: var(--font-serif);
+  font-style: normal;
+  letter-spacing: -0.02em;
+}
+
+/* ==========================================================================
+   Shared Component Primitives
+   ========================================================================== */
+
+/* Buttons */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--r-md);
+  border: none;
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+  box-shadow: var(--shadow-1);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-primary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.btn-primary:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  background-color: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+.btn-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-secondary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  background-color: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--r-sm);
+  border: none;
+  cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--surface-2);
+  color: var(--text);
+}
+
+.btn-ghost:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.btn-ghost:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  background-color: rgba(242, 107, 91, 0.12);
+  color: var(--danger);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(242, 107, 91, 0.25);
+  cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: rgba(242, 107, 91, 0.2);
+  border-color: var(--danger);
+}
+
+/* Surfaces / Panels */
+.vault-panel {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+
+.vault-card {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  transition: border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+
+.vault-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+/* Inputs / Textareas / Selects */
+.vault-input {
+  width: 100%;
+  background-color: var(--surface-1);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 8px 12px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+
+.vault-input::placeholder {
+  color: var(--text-faint);
+}
+
+.vault-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* Badges / Pills */
+.vault-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+}
+
+.vault-badge-accent {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(184, 242, 91, 0.25);
+}
+
+.vault-badge-success {
+  background-color: rgba(95, 211, 154, 0.12);
+  color: var(--success);
+  border: 1px solid rgba(95, 211, 154, 0.25);
+}
+
+.vault-badge-neutral {
+  background-color: var(--surface-2);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+/* ==========================================================================
+   Custom Thin Scrollbars
+   ========================================================================== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--r-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-faint);
+}
+
+/* ==========================================================================
+   Accessibility & Reduced Motion
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
