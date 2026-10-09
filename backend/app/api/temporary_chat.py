@@ -42,7 +42,9 @@ async def create_temporary_chat(payload: CreateTemporarySessionRequest = CreateT
     session = await temporary_session_manager.create_session(ttl_minutes=payload.ttl_minutes)
     return {
         "success": True,
+        "id": session.session_id,
         "session_id": session.session_id,
+        "token": session.session_token,
         "session_token": session.session_token,
         "temporary": True,
         "title": "Temporary Chat",
@@ -59,6 +61,21 @@ async def get_temporary_chat(
     x_session_token: Optional[str] = Header(None, alias="X-Session-Token")
 ):
     """Retrieve in-memory messages and status of an active temporary session."""
+    if not session_id or session_id in ("undefined", "null", "none"):
+        return {
+            "success": False,
+            "session_id": None,
+            "temporary": True,
+            "messages": [],
+            "documents": []
+        }
+
+    if not session_id.startswith("temp_"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invalid temporary session ID."
+        )
+
     session = await temporary_session_manager.get_session(session_id, token=x_session_token)
     if not session:
         if await temporary_session_manager.has_session(session_id):
@@ -92,6 +109,14 @@ async def end_temporary_chat(
     x_session_token: Optional[str] = Header(None, alias="X-Session-Token")
 ):
     """End a temporary session and permanently purge all in-memory and disk data."""
+    if not session_id or session_id in ("undefined", "null", "none"):
+        return {
+            "success": True,
+            "status": "deleted",
+            "temporary": True,
+            "message": "No active temporary session to delete."
+        }
+
     if not await temporary_session_manager.has_session(session_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -220,6 +245,7 @@ async def temporary_query_stream(
     session_id: str,
     query: str = Form(...),
     document_id: Optional[str] = Form(None),
+    use_documents: bool = Form(True),
     image: Optional[UploadFile] = File(None),
     x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: AsyncSession = Depends(get_db)
@@ -251,7 +277,53 @@ async def temporary_query_stream(
                 )
                 query_image_str = f"User Attached Image Description:\n{user_img_desc}\n"
 
-            # 2. Check if query is conversational greeting
+            # 2. Check if user explicitly chose NOT to use uploaded documents
+            if not use_documents or document_id in ("none", "null", "false"):
+                context_info = context_compactor.process_context(GENERAL_SYSTEM_PROMPT, query, chat_history)
+                messages = rag_orchestrator._build_chat_messages(query, context_info["history"])
+                meta_event = {
+                    "type": "meta",
+                    "sources": [],
+                    "route": "direct_no_docs",
+                    "confidence": 1.0,
+                    "session_id": session.session_id,
+                    "temporary": True,
+                    "context_window": context_info["metrics"]
+                }
+                meta_info = meta_event
+                yield f"data: {json.dumps(meta_event)}\n\n"
+
+                async for token in ollama_provider.stream_response(
+                    system_prompt=GENERAL_SYSTEM_PROMPT,
+                    messages=messages
+                ):
+                    full_answer += token
+                    yield f"data: {json.dumps({'type': 'token', 'token': token})}\n\n"
+
+                done_event = {
+                    "type": "done",
+                    "latency_seconds": 0.5,
+                    "temporary": True,
+                    "context_window": context_info["metrics"]
+                }
+                session.add_message(
+                    role="user",
+                    content=query,
+                    modality=modality
+                )
+                session.add_message(
+                    role="assistant",
+                    content=full_answer,
+                    route="direct_no_docs",
+                    latency=0.5,
+                    sources=[],
+                    context_window=context_info["metrics"],
+                    confidence=1.0
+                )
+                yield f"data: {json.dumps(done_event)}\n\n"
+                return
+
+            # 3. Check if query is conversational greeting
             if rag_orchestrator.is_conversational(query) and not query_image_bytes and not document_id and not chat_history:
                 context_info = context_compactor.process_context(GENERAL_SYSTEM_PROMPT, query, chat_history)
                 messages = rag_orchestrator._build_chat_messages(query, context_info["history"])
@@ -467,6 +539,7 @@ async def temporary_query_text(
     session_id: str,
     query: str = Form(...),
     document_id: Optional[str] = Form(None),
+    use_documents: bool = Form(True),
     image: Optional[UploadFile] = File(None),
     x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: AsyncSession = Depends(get_db)
@@ -483,19 +556,21 @@ async def temporary_query_text(
     modality = "image_text" if image_bytes else "text"
     chat_history = session.get_history()
 
-    # Search temporary documents in session
+    # Search temporary documents in session (if enabled)
     temp_candidates = []
-    if session.documents:
+    if use_documents and session.documents and document_id not in ("none", "null", "false"):
         q_emb = await ollama_provider.get_embedding(query)
         temp_candidates = session.search_temporary_chunks(q_emb, top_k=settings.TOP_K_RETRIEVAL)
 
-    # Search permanent documents (read-only)
-    perm_candidates = await vector_search.search(
-        query_text=query,
-        db=db,
-        top_k=settings.TOP_K_RETRIEVAL,
-        document_id=document_id if not document_id or not document_id.startswith("tdoc_") else None
-    )
+    # Search permanent documents (read-only, if enabled)
+    perm_candidates = []
+    if use_documents and document_id not in ("none", "null", "false"):
+        perm_candidates = await vector_search.search(
+            query_text=query,
+            db=db,
+            top_k=settings.TOP_K_RETRIEVAL,
+            document_id=document_id if not document_id or not document_id.startswith("tdoc_") else None
+        )
 
     candidates = temp_candidates + perm_candidates
     candidates.sort(key=lambda x: x.get("confidence_score", 0.0), reverse=True)
@@ -506,7 +581,8 @@ async def temporary_query_text(
         query_image_bytes=image_bytes,
         document_id=document_id,
         query_modality=modality,
-        chat_history=chat_history
+        chat_history=chat_history,
+        use_documents=use_documents
     )
 
     # Add turn ONLY to in-memory session

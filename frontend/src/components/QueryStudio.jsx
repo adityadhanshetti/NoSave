@@ -16,7 +16,9 @@ import {
   EyeOff,
   Flame,
   Paperclip,
-  FileText
+  FileText,
+  BookOpen,
+  BookX
 } from 'lucide-react';
 import { streamQueryText, streamTemporaryQueryText, uploadTemporaryFile } from '../services/api';
 import MarkdownRenderer from './MarkdownRenderer';
@@ -40,6 +42,7 @@ export default function QueryStudio({
 }) {
   const [inputText, setInputText] = useState('');
   const [selectedDocId, setSelectedDocId] = useState('');
+  const [useDocuments, setUseDocuments] = useState(true);
   const [queryImage, setQueryImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
   const [isStreamingActive, setIsStreamingActive] = useState(false);
@@ -52,13 +55,15 @@ export default function QueryStudio({
   // Ephemeral document upload handler for temporary chats
   const handleTempFileUpload = async (e) => {
     const file = e.target.files?.[0];
-    if (!file || !temporarySession?.id) return;
+    const tempId = temporarySession?.id || temporarySession?.session_id;
+    const tempToken = temporarySession?.token || temporarySession?.session_token;
+    if (!file || !tempId) return;
     setTempUploadState({ isUploading: true, progress: 0, fileName: file.name });
     try {
       await uploadTemporaryFile(
-        temporarySession.id,
+        tempId,
         file,
-        temporarySession.token,
+        tempToken,
         (percent) => {
           setTempUploadState(prev => prev ? { ...prev, progress: percent } : null);
         }
@@ -209,12 +214,19 @@ export default function QueryStudio({
     let accumulatedContent = '';
     let currentActiveSessionId = sessionId;
 
-    if (isTemporary && temporarySession?.id) {
+    const activeUseDocs = useDocuments && selectedDocId !== 'none';
+    const effectiveDocId = activeUseDocs ? (selectedDocId || null) : 'none';
+
+    const tempId = temporarySession?.id || temporarySession?.session_id;
+    const tempToken = temporarySession?.token || temporarySession?.session_token;
+
+    if (isTemporary && tempId) {
       await streamTemporaryQueryText({
-        sessionId: temporarySession.id,
-        sessionToken: temporarySession.token,
+        sessionId: tempId,
+        sessionToken: tempToken,
         query: currentText,
-        documentId: selectedDocId || null,
+        documentId: effectiveDocId,
+        useDocuments: activeUseDocs,
         imageFile: currentImg,
         onMeta: (meta) => {
           setLiveStreamMsg((prev) => prev ? {
@@ -256,7 +268,8 @@ export default function QueryStudio({
     await streamQueryText({
       query: currentText,
       sessionId: sessionId,
-      documentId: selectedDocId || null,
+      documentId: effectiveDocId,
+      useDocuments: activeUseDocs,
       imageFile: currentImg,
       onMeta: (meta) => {
         if (meta?.session_id) {
@@ -438,8 +451,14 @@ export default function QueryStudio({
                     <div className={`flex items-center gap-2 text-[10px] font-mono text-[var(--text-faint)] flex-wrap ${isUser ? 'justify-end' : 'justify-start'}`}>
                       <span>{isUser ? 'You' : 'Qwen3:4b (Local)'}</span>
                       {msg.route && (
-                        <span className="vault-badge vault-badge-accent !text-[9px]">
-                          {msg.route.includes('rag') ? 'Grounded RAG' : 'Direct AI'}
+                        <span className={`vault-badge !text-[9px] ${
+                          msg.route.includes('rag') ? 'vault-badge-accent' :
+                          msg.route.includes('no_docs') ? 'bg-[var(--surface-3)] text-[var(--text-muted)] border border-[var(--border)]' :
+                          'vault-badge-accent'
+                        }`}>
+                          {msg.route.includes('rag') ? 'Grounded RAG' : 
+                           msg.route.includes('no_docs') ? 'Direct AI (No Docs)' : 
+                           'Direct AI'}
                         </span>
                       )}
                       {msg.confidence !== undefined && msg.confidence > 0 && (
@@ -636,6 +655,28 @@ export default function QueryStudio({
               </div>
             )}
 
+            {/* Direct Model / Documents Disabled Indicator */}
+            {(!useDocuments || selectedDocId === 'none') && (
+              <div className="flex items-center justify-between px-2.5 py-1 mb-1.5 rounded-[var(--r-sm)] bg-[var(--surface-2)] text-[var(--text-muted)] border border-[var(--border)] text-[10px] font-mono">
+                <div className="flex items-center gap-1.5 truncate">
+                  <BookX className="w-3.5 h-3.5 text-amber-500/80 flex-shrink-0" />
+                  <span className="truncate">
+                    <strong>Direct Model Mode:</strong> Uploaded documents will not be searched or cited for this prompt.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUseDocuments(true);
+                    setSelectedDocId('');
+                  }}
+                  className="ml-2 text-[var(--accent)] hover:underline font-semibold flex-shrink-0 cursor-pointer"
+                >
+                  Enable Docs
+                </button>
+              </div>
+            )}
+
             <form onSubmit={handleTextSubmit} className="flex flex-col gap-1.5">
               <textarea
                 ref={textareaRef}
@@ -654,8 +695,8 @@ export default function QueryStudio({
               />
 
               <div className="flex items-center justify-between pt-1 border-t border-[var(--border)]">
-                {/* Left tools: Attach Image, Ephemeral Doc, Filter Document */}
-                <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                {/* Left tools: Attach Image, Ephemeral Doc, Use Docs Toggle, Filter Document */}
+                <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
                   {/* Image Attachment Button */}
                   <label 
                     className="p-1.5 rounded-[var(--r-sm)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] cursor-pointer transition-colors" 
@@ -682,14 +723,66 @@ export default function QueryStudio({
                     </label>
                   )}
 
-                  {/* Optional Document constraint (Combined temporary + permanent documents) */}
+                  {/* Toggle Option: Use Uploaded Documents or Direct Model */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseDocuments((prev) => {
+                        const next = !prev;
+                        if (!next) {
+                          setSelectedDocId('none');
+                        } else if (selectedDocId === 'none') {
+                          setSelectedDocId('');
+                        }
+                        return next;
+                      });
+                    }}
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-[var(--r-sm)] border text-[10px] font-mono transition-all cursor-pointer shadow-xs ${
+                      useDocuments && selectedDocId !== 'none'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/35 font-semibold'
+                        : 'bg-[var(--surface-2)] text-[var(--text-muted)] hover:text-[var(--text)] border-[var(--border)]'
+                    }`}
+                    title={
+                      useDocuments && selectedDocId !== 'none'
+                        ? 'Uploaded Documents: Active (RAG queries knowledge base). Click to switch to Direct Model mode.'
+                        : 'Uploaded Documents: Disabled (Direct AI model). Click to enable document retrieval.'
+                    }
+                  >
+                    {useDocuments && selectedDocId !== 'none' ? (
+                      <>
+                        <BookOpen className="w-3 h-3 text-[var(--accent)]" />
+                        <span>Docs: <strong className="text-[var(--accent)]">ON</strong></span>
+                      </>
+                    ) : (
+                      <>
+                        <BookX className="w-3 h-3 text-[var(--text-muted)]" />
+                        <span>Docs: <strong className="text-[var(--text-faint)]">OFF</strong></span>
+                      </>
+                    )}
+                  </button>
+
+                  {/* Optional Document constraint dropdown (Combined temporary + permanent documents) */}
                   {((documents && documents.length > 0) || (temporaryData?.documents && temporaryData.documents.length > 0)) && (
                     <select
                       value={selectedDocId}
-                      onChange={(e) => setSelectedDocId(e.target.value)}
-                      className="bg-transparent border-0 text-[11px] font-mono text-[var(--text-muted)] hover:text-[var(--text)] focus:outline-none cursor-pointer pr-1 py-1"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSelectedDocId(val);
+                        if (val === 'none') {
+                          setUseDocuments(false);
+                        } else {
+                          setUseDocuments(true);
+                        }
+                      }}
+                      className={`bg-transparent border-0 text-[11px] font-mono focus:outline-none cursor-pointer pr-1 py-1 transition-colors ${
+                        selectedDocId === 'none' || !useDocuments
+                          ? 'text-[var(--text-faint)] line-through'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                      }`}
+                      title="Filter knowledge scope or choose not to use uploaded documents"
                     >
                       <option value="" className="bg-[var(--surface-1)] text-[var(--text)]">All Knowledge</option>
+                      <option value="none" className="bg-[var(--surface-1)] text-amber-500 font-semibold">🚫 Don&apos;t use docs (Direct AI)</option>
                       {temporaryData?.documents?.map((d) => (
                         <option key={d.id} value={d.id} className="bg-[var(--surface-1)] text-amber-500 font-semibold">
                           [Temp] {d.filename}

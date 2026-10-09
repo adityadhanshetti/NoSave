@@ -56,6 +56,7 @@ async def query_text(
     query: str = Form(...),
     session_id: Optional[str] = Form(None),
     document_id: Optional[str] = Form(None),
+    use_documents: bool = Form(True),
     image: Optional[UploadFile] = File(None),
     db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -70,14 +71,15 @@ async def query_text(
         # 2. Retrieve past conversation history from PostgreSQL
         chat_history = await get_session_history(session.id, db)
 
-        # 3. Run multimodal RAG query with conversational memory
+        # 3. Run multimodal query with conversational memory
         result = await rag_orchestrator.answer_query(
             query=query,
             db=db,
             query_image_bytes=image_bytes,
             document_id=document_id,
             query_modality=modality,
-            chat_history=chat_history
+            chat_history=chat_history,
+            use_documents=use_documents
         )
 
         # 4. Persist current conversational turn to PostgreSQL
@@ -126,6 +128,7 @@ async def query_stream(
     query: str = Form(...),
     session_id: Optional[str] = Form(None),
     document_id: Optional[str] = Form(None),
+    use_documents: bool = Form(True),
     image: Optional[UploadFile] = File(None),
     db: AsyncSession = Depends(get_db)
 ):
@@ -146,7 +149,8 @@ async def query_stream(
                 query_image_bytes=image_bytes,
                 document_id=document_id,
                 query_modality=modality,
-                chat_history=chat_history
+                chat_history=chat_history,
+                use_documents=use_documents
             ):
                 if item.get("type") == "meta":
                     meta_info = item

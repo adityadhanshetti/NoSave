@@ -133,6 +133,7 @@ export async function streamQueryText({
   query, 
   sessionId = null, 
   documentId = null, 
+  useDocuments = true,
   imageFile = null, 
   onMeta, 
   onToken, 
@@ -143,6 +144,7 @@ export async function streamQueryText({
   formData.append('query', query);
   if (sessionId) formData.append('session_id', sessionId);
   if (documentId) formData.append('document_id', documentId);
+  formData.append('use_documents', useDocuments ? 'true' : 'false');
   if (imageFile) formData.append('image', imageFile);
 
   try {
@@ -207,6 +209,9 @@ export async function createTemporaryChatSession(ttlMinutes = 30) {
 }
 
 export async function getTemporaryChatSession(sessionId, sessionToken) {
+  if (!sessionId || sessionId === 'undefined' || sessionId === 'null') {
+    return null;
+  }
   const headers = {};
   if (sessionToken) headers['X-Session-Token'] = sessionToken;
   const res = await fetch(`${BASE_URL}/api/temp-chat/${sessionId}`, { headers });
@@ -215,6 +220,9 @@ export async function getTemporaryChatSession(sessionId, sessionToken) {
 }
 
 export async function deleteTemporaryChatSession(sessionId, sessionToken) {
+  if (!sessionId || sessionId === 'undefined' || sessionId === 'null') {
+    return { success: true };
+  }
   const headers = {};
   if (sessionToken) headers['X-Session-Token'] = sessionToken;
   const res = await fetch(`${BASE_URL}/api/temp-chat/${sessionId}`, {
@@ -227,6 +235,9 @@ export async function deleteTemporaryChatSession(sessionId, sessionToken) {
 
 export function uploadTemporaryFile(sessionId, file, sessionToken, onProgress) {
   return new Promise((resolve, reject) => {
+    if (!sessionId || sessionId === 'undefined' || sessionId === 'null') {
+      return reject(new Error('Invalid temporary session ID.'));
+    }
     const xhr = new XMLHttpRequest();
     const formData = new FormData();
     formData.append('file', file);
@@ -272,15 +283,21 @@ export async function streamTemporaryQueryText({
   sessionToken,
   query,
   documentId = null,
+  useDocuments = true,
   imageFile = null,
   onMeta,
   onToken,
   onDone,
   onError
 }) {
+  if (!sessionId || sessionId === 'undefined' || sessionId === 'null') {
+    if (onError) onError(new Error('Invalid temporary session ID.'));
+    return;
+  }
   const formData = new FormData();
   formData.append('query', query);
   if (documentId) formData.append('document_id', documentId);
+  formData.append('use_documents', useDocuments ? 'true' : 'false');
   if (imageFile) formData.append('image', imageFile);
 
   const headers = {};

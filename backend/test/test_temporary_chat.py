@@ -353,3 +353,82 @@ async def test_in_memory_temporary_rag_similarity():
     # Purge
     await temporary_session_manager.delete_session(temp_id, token=session.session_token)
 
+
+@pytest.mark.asyncio
+async def test_use_documents_toggle_option():
+    """Verify user can toggle between using uploaded documents or chatting directly with model."""
+    from app.rag.orchestrator import rag_orchestrator
+
+    # 1. Orchestrator test when use_documents is False
+    async with AsyncSessionLocal() as db:
+        plan_no_docs = await rag_orchestrator.prepare_execution_plan(
+            query="Tell me about company quarterly revenue",
+            db=db,
+            use_documents=False
+        )
+        assert plan_no_docs["is_rag"] is False
+        assert plan_no_docs["route"] == "direct_no_docs"
+        assert len(plan_no_docs["sources"]) == 0
+
+        # 2. Orchestrator test when document_id is "none"
+        plan_none_doc = await rag_orchestrator.prepare_execution_plan(
+            query="Tell me about company quarterly revenue",
+            db=db,
+            document_id="none",
+            use_documents=True
+        )
+        assert plan_none_doc["is_rag"] is False
+        assert plan_none_doc["route"] == "direct_no_docs"
+        assert len(plan_none_doc["sources"]) == 0
+
+    # 3. HTTP Endpoint test with use_documents=false
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Create temp session
+        create_res = await client.post("/api/temp-chat", json={"ttl_minutes": 10})
+        sess_data = create_res.json()
+        temp_id = sess_data["session_id"]
+        token = sess_data["session_token"]
+
+        # Call stream with use_documents=false
+        stream_res = await client.post(
+            f"/api/temp-chat/{temp_id}/query/stream",
+            data={
+                "query": "Hello without docs",
+                "use_documents": "false"
+            },
+            headers={"X-Session-Token": token}
+        )
+        assert stream_res.status_code == 200
+        text_body = stream_res.text
+        assert "direct_no_docs" in text_body
+
+        # Clean up
+        await client.delete(f"/api/temp-chat/{temp_id}", headers={"X-Session-Token": token})
+
+
+@pytest.mark.asyncio
+async def test_undefined_session_id_graceful_handling():
+    """Verify that requests with 'undefined' or 'null' session IDs are handled gracefully without 404 or crashes."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # GET /api/temp-chat/undefined
+        res = await client.get("/api/temp-chat/undefined")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["success"] is False
+        assert data["temporary"] is True
+        assert data["messages"] == []
+
+        # GET /api/temp-chat/null
+        res_null = await client.get("/api/temp-chat/null")
+        assert res_null.status_code == 200
+        assert res_null.json()["messages"] == []
+
+        # DELETE /api/temp-chat/undefined
+        del_res = await client.delete("/api/temp-chat/undefined")
+        assert del_res.status_code == 200
+        assert del_res.json()["success"] is True
+
+
+

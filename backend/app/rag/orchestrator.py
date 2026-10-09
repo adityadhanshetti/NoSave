@@ -91,9 +91,25 @@ class MultimodalRAGOrchestrator:
         db: AsyncSession,
         query_image_bytes: Optional[bytes] = None,
         document_id: Optional[str] = None,
-        chat_history: Optional[List[Dict[str, str]]] = None
+        chat_history: Optional[List[Dict[str, str]]] = None,
+        use_documents: bool = True
     ) -> Dict[str, Any]:
         """Prepares execution plan, prompt, messages with memory, and retrieved sources."""
+        # 0. User option: Explicitly skip searching uploaded documents
+        if not use_documents or document_id in ("none", "null", "false"):
+            logger.info("User opted out of document search, answering directly via model", query=query)
+            context_info = context_compactor.process_context(GENERAL_SYSTEM_PROMPT, query, chat_history)
+            messages = self._build_chat_messages(query, context_info["history"])
+            return {
+                "is_rag": False,
+                "system_prompt": GENERAL_SYSTEM_PROMPT,
+                "prompt": query,
+                "messages": messages,
+                "sources": [],
+                "route": "direct_no_docs",
+                "context_window": context_info["metrics"]
+            }
+
         query_image_str = ""
         if query_image_bytes:
             logger.info("Analyzing user attached query image via Qwen3-VL")
@@ -219,17 +235,19 @@ class MultimodalRAGOrchestrator:
         query_image_bytes: Optional[bytes] = None,
         document_id: Optional[str] = None,
         query_modality: str = "text",
-        chat_history: Optional[List[Dict[str, str]]] = None
+        chat_history: Optional[List[Dict[str, str]]] = None,
+        use_documents: bool = True
     ) -> Dict[str, Any]:
         start_time = time.time()
-        logger.info("Executing adaptive multimodal RAG query", query=query, modality=query_modality, history_turns=len(chat_history or []))
+        logger.info("Executing adaptive multimodal query", query=query, modality=query_modality, history_turns=len(chat_history or []), use_documents=use_documents)
 
         plan = await self.prepare_execution_plan(
             query=query,
             db=db,
             query_image_bytes=query_image_bytes,
             document_id=document_id,
-            chat_history=chat_history
+            chat_history=chat_history,
+            use_documents=use_documents
         )
 
         answer = await ollama_provider.generate_response(
@@ -276,7 +294,8 @@ class MultimodalRAGOrchestrator:
         query_image_bytes: Optional[bytes] = None,
         document_id: Optional[str] = None,
         query_modality: str = "text",
-        chat_history: Optional[List[Dict[str, str]]] = None
+        chat_history: Optional[List[Dict[str, str]]] = None,
+        use_documents: bool = True
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """Streams the response token by token with full conversational memory."""
         start_time = time.time()
@@ -285,7 +304,8 @@ class MultimodalRAGOrchestrator:
             db=db,
             query_image_bytes=query_image_bytes,
             document_id=document_id,
-            chat_history=chat_history
+            chat_history=chat_history,
+            use_documents=use_documents
         )
 
         # Yield metadata first (sources, routing, confidence, context_window, etc.)

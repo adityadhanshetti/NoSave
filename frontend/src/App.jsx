@@ -106,22 +106,39 @@ function AppContent() {
     enabled: !!activeSessionId && !isTemporaryMode,
   });
 
+  const tempSessId = activeTemporarySession?.id || activeTemporarySession?.session_id || null;
+  const tempSessToken = activeTemporarySession?.token || activeTemporarySession?.session_token || null;
+
+  const isValidTempSess = Boolean(tempSessId && tempSessId !== 'undefined' && tempSessId !== 'null' && isTemporaryMode);
+
   // 2b. Temporary Chat Session Query (Zero Permanent Storage)
   const { 
     data: tempChatData,
     refetch: refetchTempChat 
   } = useQuery({
-    queryKey: ['temp-chat', activeTemporarySession?.id],
-    queryFn: () => getTemporaryChatSession(activeTemporarySession.id, activeTemporarySession.token),
-    enabled: !!activeTemporarySession?.id && isTemporaryMode,
-    refetchInterval: 12000,
+    queryKey: ['temp-chat', tempSessId],
+    queryFn: () => {
+      if (!tempSessId || tempSessId === 'undefined' || tempSessId === 'null') {
+        return Promise.resolve(null);
+      }
+      return getTemporaryChatSession(tempSessId, tempSessToken);
+    },
+    enabled: isValidTempSess,
+    refetchInterval: isValidTempSess ? 12000 : false,
   });
 
   // Temporary Chat Handlers
   const handleStartTemporaryChat = async () => {
     try {
       const session = await createTemporaryChatSession(30);
-      setActiveTemporarySession(session);
+      const normalized = {
+        ...session,
+        id: session.id || session.session_id,
+        session_id: session.id || session.session_id,
+        token: session.token || session.session_token,
+        session_token: session.token || session.session_token
+      };
+      setActiveTemporarySession(normalized);
       setIsTemporaryMode(true);
       setActiveTab('studio');
     } catch (err) {
@@ -131,16 +148,20 @@ function AppContent() {
 
   const handleEndTemporaryChat = async () => {
     if (!activeTemporarySession) return;
-    const sessId = activeTemporarySession.id;
-    const token = activeTemporarySession.token;
+    const sessId = activeTemporarySession.id || activeTemporarySession.session_id;
+    const token = activeTemporarySession.token || activeTemporarySession.session_token;
     try {
-      await deleteTemporaryChatSession(sessId, token);
+      if (sessId) {
+        await deleteTemporaryChatSession(sessId, token);
+      }
     } catch (err) {
       console.warn('Error deleting temporary session:', err);
     } finally {
       setActiveTemporarySession(null);
       setIsTemporaryMode(false);
-      queryClient.removeQueries({ queryKey: ['temp-chat', sessId] });
+      if (sessId) {
+        queryClient.removeQueries({ queryKey: ['temp-chat', sessId] });
+      }
       if (!activeSessionId && sessions.length > 0) {
         setActiveSessionId(sessions[0].id);
       }
@@ -224,7 +245,9 @@ function AppContent() {
 
   const handleConversationUpdated = (newSessionId) => {
     if (isTemporaryMode) {
-      refetchTempChat();
+      if (isValidTempSess) {
+        refetchTempChat();
+      }
       return;
     }
     const targetId = newSessionId || activeSessionId;
@@ -370,7 +393,7 @@ function AppContent() {
         <main className="flex-1 flex overflow-hidden">
           {activeTab === 'studio' && (
             <QueryStudio 
-              sessionId={isTemporaryMode ? activeTemporarySession?.id : activeSessionId}
+              sessionId={isTemporaryMode ? tempSessId : activeSessionId}
               sessionMessages={isTemporaryMode ? (tempChatData?.messages || []) : (activeSessionData?.messages || [])}
               onConversationUpdated={handleConversationUpdated}
               documents={documents}
