@@ -113,7 +113,7 @@ class OllamaProvider:
                 return data.get("message", {}).get("content", "").strip()
             except Exception as e:
                 logger.error("Failed to generate response via Ollama", error=str(e))
-                raise RuntimeError(f"Ollama generation error: {e}")
+                raise RuntimeError(f"Ollama generation error: {type(e).__name__}: {e}".rstrip(": "))
 
     async def stream_response(
         self,

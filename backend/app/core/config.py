@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     COLIBRI_API_KEY: str = ""          # optional Bearer token
     COLIBRI_CONNECT_TIMEOUT: float = 3.0
     COLIBRI_READ_TIMEOUT: float = 120.0
+    REASONING_HOLD_CHARS: int = 4000   # hold Colibri output this long while waiting for the end of its reasoning
     COLIBRI_COOLDOWN_SECONDS: int = 30  # after a failure, skip Colibri for this long
 
     # Anything that is not loopback "leaves the machine". Remote LLM endpoints are refused unless

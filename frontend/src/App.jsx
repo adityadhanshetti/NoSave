@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
@@ -34,6 +34,8 @@ function AppContent() {
       return null;
     }
   });
+  const activeSessionIdRef = useRef(null);
+  activeSessionIdRef.current = activeSessionId;
   const [activeTemporarySession, setActiveTemporarySession] = useState(null);
   const [isTemporaryMode, setIsTemporaryMode] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -243,18 +245,13 @@ function AppContent() {
     renameChatMutation.mutate({ id, title: newTitle.trim() });
   };
 
-  const handleConversationUpdated = (newSessionId) => {
-    if (isTemporaryMode) {
-      if (isValidTempSess) {
-        refetchTempChat();
-      }
-      return;
-    }
-    const targetId = newSessionId || activeSessionId;
-    if (newSessionId && newSessionId !== activeSessionId) {
+  const handleConversationUpdated = (newSessionId, wasNewChat = false) => {
+    // Never yank the user away from the chat they are looking at when a background answer finishes.
+    if (newSessionId && wasNewChat && activeSessionIdRef.current == null) {
       setActiveSessionId(newSessionId);
     }
     queryClient.invalidateQueries({ queryKey: ['chats'] });
+    const targetId = newSessionId || activeSessionIdRef.current;
     if (targetId) {
       queryClient.invalidateQueries({ queryKey: ['chat', targetId] });
     }
@@ -391,8 +388,9 @@ function AppContent() {
 
         {/* View Switcher */}
         <main className="flex-1 flex overflow-hidden">
-          {activeTab === 'studio' && (
-            <QueryStudio 
+          {/* Kept mounted (just hidden) so a running answer and the draft survive tab switches */}
+          <div className={activeTab === 'studio' ? 'flex flex-1 min-w-0 overflow-hidden' : 'hidden'}>
+            <QueryStudio
               sessionId={isTemporaryMode ? tempSessId : activeSessionId}
               sessionMessages={isTemporaryMode ? (tempChatData?.messages || []) : (activeSessionData?.messages || [])}
               onConversationUpdated={handleConversationUpdated}
@@ -404,7 +402,7 @@ function AppContent() {
               onEndTemporaryChat={handleEndTemporaryChat}
               onTemporaryUpdated={refetchTempChat}
             />
-          )}
+          </div>
 
           {activeTab === 'vault' && (
             <KnowledgeVault 

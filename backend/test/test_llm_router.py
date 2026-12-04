@@ -121,13 +121,31 @@ async def test_mid_stream_failure_is_reported_not_hidden():
     def cut(req):
         if req.url.path.endswith("/models"):
             return httpx.Response(200, json={"data": []})
-        return httpx.Response(200, text=sse("partial", done=False) + "data: " + json.dumps({"error": "gpu lost"}) + "\n\n")
+        return httpx.Response(200, text=sse("reasoning</think>partial", done=False) + "data: " + json.dumps({"error": "gpu lost"}) + "\n\n")
     calls = install(cut, ollama_ok)
     got = []
     with pytest.raises(LLMStreamInterrupted):
         async for t in llm_router.stream_response(messages=MSGS):
             got.append(t)
     assert got == ["partial"] and calls.ollama == []
+
+
+async def test_failure_while_reasoning_is_hidden_so_it_falls_back():
+    def cut(req):
+        if req.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, text=sse("still thinking", done=False) + "data: " + json.dumps({"error": "gpu lost"}) + chr(10) * 2)
+    install(cut, ollama_ok)
+    assert await collect() == "Hi from Ollama"
+
+
+async def test_reasoning_never_reaches_the_user():
+    def reasoning(req):
+        if req.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, text=sse("Let me analyze." + chr(10), done=False) + sse("</think>" + chr(10) + "Final answer"))
+    install(reasoning, ollama_ok)
+    assert (await collect()).strip() == "Final answer"
 
 
 async def test_both_fail():

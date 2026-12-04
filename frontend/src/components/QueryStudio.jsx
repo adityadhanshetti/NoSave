@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { streamQueryText, streamTemporaryQueryText, uploadTemporaryFile } from '../services/api';
 import MarkdownRenderer from './MarkdownRenderer';
+import ThinkingBlock, { splitThinking } from './ThinkingBlock';
 import { 
   STARTER_PROMPTS, 
   INPUT_PLACEHOLDER_PROMPT, 
@@ -45,12 +46,16 @@ export default function QueryStudio({
   const [selectedDocId, setSelectedDocId] = useState('');
   const [useDocuments, setUseDocuments] = useState(true);
   const [useWeb, setUseWeb] = useState(false);
-  const [isStreamingActive, setIsStreamingActive] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [tempUploadState, setTempUploadState] = useState(null); // { isUploading, progress, fileName, error }
 
-  // Transient streaming state
-  const [liveStreamMsg, setLiveStreamMsg] = useState(null);
+  // Transient streaming state, kept per chat so a running answer survives leaving and revisiting the chat
+  const [liveStreams, setLiveStreams] = useState({});
+  const [aliases, setAliases] = useState({}); // real session id -> key the stream was started under (new chats start as '__new__')
+  const viewKey = sessionId || '__new__';
+  const liveKey = liveStreams[viewKey] ? viewKey : (aliases[viewKey] || viewKey);
+  const liveStreamMsg = liveStreams[liveKey] || null;
+  const isStreamingActive = !!liveStreamMsg;
 
   // Ephemeral document upload handler for temporary chats
   const handleTempFileUpload = async (e) => {
@@ -138,8 +143,6 @@ export default function QueryStudio({
   // Reset input, attachments, transient state, and focus prompt on session change
   useEffect(() => {
     setInputText('');
-    setLiveStreamMsg(null);
-    setIsStreamingActive(false);
     setInspectedSource(null);
     setSelectedContextWindow(null);
     setTimeout(() => textareaRef.current?.focus(), 50);
@@ -185,8 +188,19 @@ export default function QueryStudio({
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
+    const streamKey = sessionId || '__new__';
+    const startedAsNewChat = !sessionId;
+    const setLiveStreamMsg = (next) => setLiveStreams((all) => {
+      const value = typeof next === 'function' ? next(all[streamKey] || null) : next;
+      if (!value) {
+        const rest = { ...all };
+        delete rest[streamKey];
+        setAliases((a) => Object.fromEntries(Object.entries(a).filter(([, v]) => v !== streamKey)));
+        return rest;
+      }
+      return { ...all, [streamKey]: value };
+    });
     setLiveStreamMsg({ user: transientUser, assistant: transientAssistant });
-    setIsStreamingActive(true);
 
     let accumulatedContent = '';
     let currentActiveSessionId = sessionId;
@@ -227,12 +241,10 @@ export default function QueryStudio({
           } : null);
         },
         onDone: () => {
-          setIsStreamingActive(false);
           setLiveStreamMsg(null);
           onTemporaryUpdated?.();
         },
         onError: (errMsg) => {
-          setIsStreamingActive(false);
           setLiveStreamMsg(null);
           alert('Temporary query failed: ' + errMsg);
           onTemporaryUpdated?.();
@@ -250,6 +262,7 @@ export default function QueryStudio({
       onMeta: (meta) => {
         if (meta?.session_id) {
           currentActiveSessionId = meta.session_id;
+          if (startedAsNewChat) setAliases((a) => ({ ...a, [meta.session_id]: streamKey }));
         }
         setLiveStreamMsg((prev) => prev ? {
           ...prev,
@@ -275,15 +288,13 @@ export default function QueryStudio({
       },
       onDone: (done) => {
         setLiveStreamMsg((prev) => prev ? { ...prev, assistant: { ...prev.assistant, provider: done?.provider } } : null);
-        setIsStreamingActive(false);
         setLiveStreamMsg(null);
-        onConversationUpdated?.(currentActiveSessionId);
+        onConversationUpdated?.(currentActiveSessionId, startedAsNewChat);
       },
       onError: (errMsg) => {
-        setIsStreamingActive(false);
         setLiveStreamMsg(null);
         alert('Query failed: ' + errMsg);
-        onConversationUpdated?.(currentActiveSessionId);
+        onConversationUpdated?.(currentActiveSessionId, startedAsNewChat);
       }
     });
   };
@@ -518,18 +529,24 @@ export default function QueryStudio({
                           {msg.content}
                         </div>
                       ) : (
-                        <div>
-                          <MarkdownRenderer content={msg.content || ''} />
-                          {msg.isStreaming && (
-                            <span className="stream-caret" />
-                          )}
-                        </div>
+                        (() => {
+                          const parts = splitThinking(msg.content, !!msg.isStreaming);
+                          return (
+                            <div>
+                              <ThinkingBlock active={!!msg.isStreaming && !parts.answer} />
+                              {parts.answer && <MarkdownRenderer content={parts.answer} />}
+                              {msg.isStreaming && !parts.thinkingActive && (
+                                <span className="stream-caret" />
+                              )}
+                            </div>
+                          );
+                        })()
                       )}
 
                       {/* Copy response action */}
                       {!isUser && msg.content && !msg.isStreaming && (
                         <button
-                          onClick={() => handleCopy(msg.content, idx)}
+                          onClick={() => handleCopy(splitThinking(msg.content).answer || msg.content, idx)}
                           className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 p-1 rounded-[var(--r-sm)] hover:bg-[var(--surface-2)] text-[var(--text-muted)] hover:text-[var(--text)] transition-all"
                           title="Copy response"
                         >
