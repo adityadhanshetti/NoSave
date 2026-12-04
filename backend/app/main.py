@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.database import init_db
 import asyncio
 from app.api.health import router as health_router
+from app.api.setup import router as setup_router
 from app.api.ingest import router as ingest_router
 from app.api.query import router as query_router
 from app.api.documents import router as documents_router
@@ -99,6 +100,7 @@ app.add_middleware(
 
 # Register routes (API routes enforce the optional API key; /health and / stay open)
 app.include_router(health_router)
+app.include_router(setup_router)  # first-run model download; loopback only
 _protected = [Depends(require_api_key)]
 app.include_router(ingest_router, dependencies=_protected)
 app.include_router(query_router, dependencies=_protected)

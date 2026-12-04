@@ -29,7 +29,7 @@ export function splitThinking(content = '', streaming = false) {
 export default function ThinkingBlock({ active }) {
   if (!active) return null;
   return (
-    <div className="flex items-center gap-2 py-1 text-[12px] text-[var(--text-muted)]">
+    <div className="flex items-center gap-2 py-1 text-xs text-[var(--text-muted)]">
       <Brain className="w-3.5 h-3.5 animate-pulse text-[var(--accent)]" />
       <span>Working on it…</span>
     </div>

@@ -8,11 +8,11 @@ export const STARTER_PROMPTS = [
     desc: 'Summarize the key takeaways from my indexed files.'
   },
   {
-    title: 'Find Answers',
+    title: 'Find answers',
     desc: 'What does my document say about deadlines and requirements?'
   },
   {
-    title: 'Extract Data',
+    title: 'Extract data',
     desc: 'List every row in my spreadsheet with names and emails.'
   },
   {
@@ -22,7 +22,7 @@ export const STARTER_PROMPTS = [
 ];
 
 export const INPUT_PLACEHOLDER_PROMPT =
-  'Ask about your documents... (Shift + Enter for newline)';
+  'Ask about your documents';
 
 export const PRIVACY_PROMISE_NOTICE =
-  'Stored locally on this device in an embedded SQLite file • 0 Network Calls';
+  'Your documents and chats stay on this computer.';

@@ -88,7 +88,6 @@ export default function Sidebar({
   documents = [],
   isCollapsed,
   onToggleCollapse,
-  onOpenAudit,
   isTemporaryActive = false,
   hasActiveTemporarySession = false,
   onStartTemporaryChat,
@@ -105,10 +104,9 @@ export default function Sidebar({
   const editInputRef = useRef(null);
 
   const navItems = [
-    { id: 'studio', label: 'Chat Studio', icon: Sparkles },
-    { id: 'vault', label: 'Knowledge Vault', icon: Database, badge: 'sqlite' },
-    { id: 'telemetry', label: 'Model Telemetry', icon: Cpu },
-    { id: 'settings', label: 'Configuration', icon: Settings },
+    { id: 'studio', label: 'Chat', icon: Sparkles },
+    { id: 'vault', label: 'Documents', icon: Database },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
   const isPgvectorReady = healthData?.database?.status === 'connected';
@@ -168,9 +166,6 @@ export default function Sidebar({
               alt="NoSave" 
               className="h-7 w-auto max-w-[125px] object-contain" 
             />
-            <span className="px-1.5 py-0.5 text-[9px] font-mono bg-[var(--accent-soft)] text-[var(--accent)] rounded-[var(--r-sm)] font-bold tracking-wider">
-              LOCAL
-            </span>
           </div>
         ) : (
           <div className="flex items-center justify-center mx-auto">
@@ -204,7 +199,7 @@ export default function Sidebar({
             {!isCollapsed && <span>New Chat</span>}
           </div>
           {!isCollapsed && (
-            <kbd className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[var(--accent-ink)]/15 text-[var(--accent-ink)] font-normal border border-[var(--accent-ink)]/20">
+            <kbd className="px-1.5 py-0.2 rounded text-[11px] bg-[var(--accent-ink)]/15 text-[var(--accent-ink)] font-normal border border-[var(--accent-ink)]/20">
               {isMac ? '⌘N' : 'Ctrl+N'}
             </kbd>
           )}
@@ -215,18 +210,18 @@ export default function Sidebar({
           onClick={onStartTemporaryChat}
           className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--r-md)] text-xs transition-all ${
             isTemporaryActive
-              ? 'bg-amber-500/15 text-amber-500 border border-amber-500/40 font-semibold shadow-xs'
+              ? 'bg-[var(--surface-3)] text-[var(--text)] border border-[var(--border-strong)] font-medium shadow-xs'
               : hasActiveTemporarySession
-              ? 'bg-amber-500/10 text-amber-500/90 hover:bg-amber-500/15 border border-amber-500/25'
+              ? 'bg-[var(--surface-2)] text-[var(--text)]/90 hover:bg-[var(--surface-3)] border border-[var(--border)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] border border-dashed border-[var(--border)]'
           } ${isCollapsed ? '!px-0 !w-11 !h-9 mx-auto justify-center' : ''}`}
-          title={isCollapsed ? 'Temporary Chat (Incognito)' : 'Start an isolated zero-trace temporary session'}
+          title={isCollapsed ? 'Temporary chat' : 'Start a chat that is not saved'}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <EyeOff className={`w-4 h-4 flex-shrink-0 ${isTemporaryActive || hasActiveTemporarySession ? 'text-amber-500' : 'text-[var(--text-muted)]'}`} />
+            <EyeOff className={`w-4 h-4 flex-shrink-0 ${isTemporaryActive || hasActiveTemporarySession ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'}`} />
             {!isCollapsed && (
               <span className="truncate">
-                {hasActiveTemporarySession ? (isTemporaryActive ? 'Temporary Chat' : 'Resume Temp Chat') : 'Temporary Chat'}
+                {hasActiveTemporarySession ? (isTemporaryActive ? 'Temporary chat' : 'Resume temporary chat') : 'Temporary chat'}
               </span>
             )}
           </div>
@@ -234,21 +229,21 @@ export default function Sidebar({
             <div className="flex items-center gap-1.5 flex-shrink-0">
               {hasActiveTemporarySession ? (
                 <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" title="Temporary session active" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title="Temporary session active" />
                   <span
                     onClick={(e) => {
                       e.stopPropagation();
                       onEndTemporaryChat?.();
                     }}
-                    className="p-0.5 text-amber-500 hover:text-red-500 hover:bg-red-500/15 rounded cursor-pointer transition-colors"
-                    title="End & Purge Temporary Chat"
+                    className="p-0.5 text-[var(--text)] hover:text-red-500 hover:bg-[var(--danger)]/15 rounded cursor-pointer transition-colors"
+                    title="End and delete temporary chat"
                   >
                     <Flame className="w-3.5 h-3.5" />
                   </span>
                 </>
               ) : (
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[var(--surface-2)] text-[var(--text-faint)] border border-[var(--border)]">
-                  0-trace
+                <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-[var(--surface-2)] text-[var(--text-faint)] border border-[var(--border)]">
+                  Not saved
                 </span>
               )}
             </div>
@@ -264,7 +259,7 @@ export default function Sidebar({
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
               placeholder="Filter chats..."
-              className="w-full bg-[var(--surface-2)] border border-[var(--border)] rounded-[var(--r-md)] pl-8 pr-7 py-1.5 text-[11px] font-sans text-[var(--text)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent-ring)] transition-all"
+              className="w-full bg-[var(--surface-2)] border border-[var(--border)] rounded-[var(--r-md)] pl-8 pr-7 py-1.5 text-xs font-sans text-[var(--text)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent-ring)] transition-all"
             />
             {searchFilter && (
               <button
@@ -283,17 +278,17 @@ export default function Sidebar({
       {!isCollapsed ? (
         <div className="flex-1 overflow-y-auto px-2 py-1 space-y-3">
           {sessions.length === 0 ? (
-            <div className="px-3 py-8 text-center text-[11px] text-[var(--text-faint)] leading-relaxed">
+            <div className="px-3 py-8 text-center text-xs text-[var(--text-faint)] leading-relaxed">
               No local conversations.<br />Click New Chat to begin.
             </div>
           ) : filteredSessions.length === 0 ? (
             <div className="px-3 py-8 text-center space-y-2">
-              <p className="text-[11px] text-[var(--text-faint)]">
+              <p className="text-xs text-[var(--text-faint)]">
                 No chats matching &quot;{searchFilter}&quot;
               </p>
               <button
                 onClick={() => setSearchFilter('')}
-                className="text-[10px] font-mono text-[var(--accent)] hover:underline"
+                className="text-[11px] text-[var(--accent)] hover:underline"
               >
                 Clear filter
               </button>
@@ -302,7 +297,7 @@ export default function Sidebar({
             groupedSessions.map(group => (
               <div key={group.key} className="space-y-1">
                 {/* Temporal Group Header */}
-                <div className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-[var(--text-faint)] flex items-center justify-between font-semibold">
+                <div className="px-2 py-0.5 text-[11px] text-[var(--text-faint)] flex items-center justify-between font-medium">
                   <span>{group.label}</span>
                   <span className="text-[var(--text-muted)] tabular-nums">{group.items.length}</span>
                 </div>
@@ -368,7 +363,7 @@ export default function Sidebar({
                             className="flex items-center justify-between w-full px-1"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <span className="text-[10px] font-mono text-[var(--danger)] font-semibold">
+                            <span className="text-[11px] text-[var(--danger)] font-medium">
                               Delete chat?
                             </span>
                             <div className="flex items-center gap-1">
@@ -377,13 +372,13 @@ export default function Sidebar({
                                   onDeleteSession(session.id);
                                   setConfirmDeleteId(null);
                                 }}
-                                className="px-1.5 py-0.5 rounded bg-[rgba(242,107,91,0.18)] text-[var(--danger)] hover:bg-[rgba(242,107,91,0.3)] text-[10px] font-mono font-bold"
+                                className="px-1.5 py-0.5 rounded bg-[rgba(242,107,91,0.18)] text-[var(--danger)] hover:bg-[rgba(242,107,91,0.3)] text-[11px] font-semibold"
                               >
                                 Yes
                               </button>
                               <button
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="px-1.5 py-0.5 rounded bg-[var(--surface-3)] text-[var(--text-muted)] hover:text-[var(--text)] text-[10px] font-mono"
+                                className="px-1.5 py-0.5 rounded bg-[var(--surface-3)] text-[var(--text-muted)] hover:text-[var(--text)] text-[11px]"
                               >
                                 No
                               </button>
@@ -400,7 +395,7 @@ export default function Sidebar({
                             {/* Right Info & Actions on Hover */}
                             <div className="flex items-center gap-1 flex-shrink-0">
                               {/* Relative time indicator (hidden on hover) */}
-                              <span className="group-hover:hidden text-[10px] font-mono text-[var(--text-faint)] tabular-nums">
+                              <span className="group-hover:hidden text-[11px] font-mono text-[var(--text-faint)] tabular-nums">
                                 {formatRelativeTime(session.updated_at || session.created_at)}
                               </span>
 
@@ -454,9 +449,9 @@ export default function Sidebar({
                 </button>
 
                 {/* Floating Tooltip */}
-                <div className="absolute left-14 top-1/2 -translate-y-1/2 z-50 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity bg-[var(--surface-2)] text-[var(--text)] text-[11px] font-sans px-2.5 py-1.5 rounded-[var(--r-md)] border border-[var(--border-strong)] shadow-xl whitespace-nowrap">
+                <div className="absolute left-14 top-1/2 -translate-y-1/2 z-50 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity bg-[var(--surface-2)] text-[var(--text)] text-xs font-sans px-2.5 py-1.5 rounded-[var(--r-md)] border border-[var(--border-strong)] shadow-xl whitespace-nowrap">
                   <div className="font-medium">{session.title || 'Untitled Chat'}</div>
-                  <div className="text-[10px] font-mono text-[var(--text-faint)]">
+                  <div className="text-[11px] text-[var(--text-faint)]">
                     {formatRelativeTime(session.updated_at || session.created_at)}
                   </div>
                 </div>
@@ -469,12 +464,12 @@ export default function Sidebar({
       {/* Local Storage Meter (Signature Local-First Element) */}
       {!isCollapsed && (
         <div className="p-3 mx-2 mb-2 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--border)] space-y-2 shadow-sm">
-          <div className="flex items-center justify-between text-[11px] font-mono">
+          <div className="flex items-center justify-between text-xs">
             <span className="text-[var(--text-muted)] flex items-center gap-1.5">
               <HardDrive className="w-3 h-3 text-[var(--accent)]" />
               <span>Local Storage</span>
             </span>
-            <span className="text-[var(--text)] font-semibold tabular-nums">{storageKB} KB</span>
+            <span className="text-[var(--text)] font-medium tabular-nums">{storageKB} KB</span>
           </div>
           <div className="w-full h-1.5 rounded-full bg-[var(--surface-3)] overflow-hidden">
             <div 
@@ -482,8 +477,8 @@ export default function Sidebar({
               style={{ width: `${Math.min(100, Math.max(8, documents.length * 15))}%` }}
             />
           </div>
-          <div className="flex items-center justify-between text-[10px] font-mono text-[var(--text-faint)]">
-            <span>{documents.length} docs indexed</span>
+          <div className="flex items-center justify-between text-[11px] text-[var(--text-faint)]">
+            <span>{documents.length} {documents.length === 1 ? 'document' : 'documents'}</span>
             <span>{totalChunks} chunks</span>
           </div>
         </div>
@@ -500,7 +495,7 @@ export default function Sidebar({
               onClick={() => setActiveTab(item.id)}
               className={`w-full flex items-center ${isCollapsed ? 'justify-center !px-0 h-9' : 'justify-between px-2.5 h-9'} rounded-[var(--r-md)] text-xs font-medium transition-all ${
                 isActive
-                  ? 'bg-[var(--surface-2)] text-[var(--accent)] font-semibold border border-[var(--border-strong)]'
+                  ? 'bg-[var(--surface-2)] text-[var(--accent)] font-medium border border-[var(--border-strong)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]'
               }`}
               title={item.label}
@@ -510,7 +505,7 @@ export default function Sidebar({
                 {!isCollapsed && <span>{item.label}</span>}
               </div>
               {!isCollapsed && item.badge && (
-                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[var(--surface-3)] text-[var(--text-faint)]">
+                <span className="text-[11px] px-1.5 py-0.2 rounded bg-[var(--surface-3)] text-[var(--text-faint)]">
                   {item.badge}
                 </span>
               )}
@@ -519,43 +514,19 @@ export default function Sidebar({
         })}
       </div>
 
-      {/* Local Health Status Footer */}
-      {!isCollapsed ? (
-        <div className="p-3 border-t border-[var(--border)] bg-[var(--surface-2)] text-[11px] space-y-1.5">
-          <div className="flex items-center justify-between font-mono text-[10px]">
-            <span className="text-[var(--text-muted)]">Local Database</span>
-            <span className="flex items-center gap-1.5">
-              <span className={`w-1.5 h-1.5 rounded-full ${isPgvectorReady ? 'bg-[var(--success)]' : 'bg-[var(--warning)]'}`} />
-              <span className={isPgvectorReady ? 'text-[var(--success)] font-medium' : 'text-[var(--warning)]'}>
-                {isPgvectorReady ? 'READY' : 'WAITING'}
-              </span>
+      {/* AI engine status */}
+      <div className={`p-3 border-t border-[var(--border)] bg-[var(--surface-2)] text-xs flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}
+           title={isOllamaConnected ? 'AI engine ready' : 'AI engine not running'}>
+        {!isCollapsed && <span className="text-[var(--text-muted)]">AI engine</span>}
+        <span className="flex items-center gap-1.5">
+          <span className={`w-1.5 h-1.5 rounded-full ${isOllamaConnected ? 'bg-[var(--success)]' : 'bg-[var(--danger)]'}`} />
+          {!isCollapsed && (
+            <span className={isOllamaConnected ? 'text-[var(--success)] font-medium' : 'text-[var(--danger)]'}>
+              {isOllamaConnected ? 'Ready' : 'Offline'}
             </span>
-          </div>
-          <div className="flex items-center justify-between font-mono text-[10px]">
-            <span className="text-[var(--text-muted)]">Ollama Local</span>
-            <span className="flex items-center gap-1.5">
-              <span className={`w-1.5 h-1.5 rounded-full ${isOllamaConnected ? 'bg-[var(--success)]' : 'bg-[var(--danger)]'}`} />
-              <span className={isOllamaConnected ? 'text-[var(--success)] font-medium' : 'text-[var(--danger)]'}>
-                {isOllamaConnected ? 'ONLINE' : 'OFFLINE'}
-              </span>
-            </span>
-          </div>
-          <button 
-            onClick={onOpenAudit}
-            className="w-full pt-1 flex items-center justify-center gap-1 text-[10px] font-mono text-[var(--accent)] hover:underline cursor-pointer"
-          >
-            <ShieldCheck className="w-3 h-3" />
-            <span>0 Cloud Calls • Audit</span>
-          </button>
-        </div>
-      ) : (
-        <div className="p-2 border-t border-[var(--border)] flex justify-center">
-          <span 
-            className={`w-2 h-2 rounded-full ${isPgvectorReady && isOllamaConnected ? 'bg-[var(--success)]' : 'bg-[var(--warning)]'}`} 
-            title="System Ready"
-          />
-        </div>
-      )}
+          )}
+        </span>
+      </div>
     </aside>
   );
 }

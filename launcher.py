@@ -3,22 +3,20 @@
 
 First run sets everything up; later runs just start the app:
   1. creates a private virtualenv and installs backend dependencies
-  2. installs Ollama if missing (winget / brew; prints instructions on Linux)
-  3. detects your RAM and pulls the right small models for your laptop (CPU-only is fine)
-  4. builds the web UI once (if Node.js is available) so a single server serves everything
-  5. starts the server and opens http://127.0.0.1:8000
+  2. builds the web UI once (if Node.js is available) so a single server serves everything
+  3. starts the server and opens it in your browser
 
-Flags: --no-browser   --skip-models   --reinstall
+Models are NOT downloaded here. The app's setup screen detects your device, shows what it needs
+(AI engine + the right-sized models for your RAM) and downloads it after you press "Download".
+
+Flags: --no-browser   --reinstall
 """
 import hashlib
-import json
 import os
 import platform
 import shutil
 import subprocess
 import sys
-import time
-import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -28,7 +26,6 @@ FRONTEND = ROOT / "frontend"
 VENV = ROOT / ".venv"
 IS_WIN = platform.system() == "Windows"
 PY = VENV / ("Scripts/python.exe" if IS_WIN else "bin/python")
-OLLAMA_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
 
 
 def _env_file_value(key: str, default: str) -> str:
@@ -77,82 +74,6 @@ def ensure_venv(reinstall: bool) -> None:
         stamp.write_text(digest)
 
 
-# -------------------------------------------------------------------- ollama
-def find_ollama() -> str | None:
-    exe = shutil.which("ollama")
-    if exe:
-        return exe
-    candidates = []
-    if IS_WIN:
-        local = os.environ.get("LOCALAPPDATA", "")
-        candidates.append(Path(local) / "Programs" / "Ollama" / "ollama.exe")
-    elif platform.system() == "Darwin":
-        candidates += [Path("/usr/local/bin/ollama"), Path("/opt/homebrew/bin/ollama"),
-                       Path("/Applications/Ollama.app/Contents/Resources/ollama")]
-    return next((str(c) for c in candidates if c.exists()), None)
-
-
-def ensure_ollama() -> str:
-    exe = find_ollama()
-    if exe:
-        return exe
-    say("Ollama (the local AI engine) is not installed")
-    if IS_WIN and shutil.which("winget"):
-        run(["winget", "install", "-e", "--id", "Ollama.Ollama",
-             "--accept-package-agreements", "--accept-source-agreements"])
-    elif platform.system() == "Darwin" and shutil.which("brew"):
-        run(["brew", "install", "ollama"])
-    exe = find_ollama()
-    if not exe:
-        sys.exit(
-            "Please install Ollama from https://ollama.com/download "
-            "(Linux: curl -fsSL https://ollama.com/install.sh | sh), then run this launcher again."
-        )
-    return exe
-
-
-def ollama_up() -> bool:
-    try:
-        urllib.request.urlopen(f"{OLLAMA_URL}/api/tags", timeout=2)
-        return True
-    except Exception:
-        return False
-
-
-def ensure_ollama_running(exe: str) -> None:
-    if ollama_up():
-        return
-    say("Starting Ollama")
-    kw = {"creationflags": 0x08000000} if IS_WIN else {}  # CREATE_NO_WINDOW
-    subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
-    for _ in range(40):
-        if ollama_up():
-            return
-        time.sleep(0.5)
-    sys.exit("Ollama did not start. Open the Ollama app manually and retry.")
-
-
-def installed_models() -> set[str]:
-    with urllib.request.urlopen(f"{OLLAMA_URL}/api/tags", timeout=5) as r:
-        return {m["name"] for m in json.load(r).get("models", [])}
-
-
-def ensure_models(exe: str) -> None:
-    out = subprocess.check_output(
-        [str(PY), "-c", "import json;from app.core.hardware import describe;print(json.dumps(describe()))"],
-        cwd=BACKEND, text=True)
-    info = json.loads(out.strip().splitlines()[-1])
-    prof, hw = info["profile"], info["hardware"]
-    say(f"Detected {hw.get('ram_gb', '?')} GB RAM, {hw['cpu_threads']} CPU threads "
-        f"-> profile '{prof['name']}' ({prof['chat_model']} + {prof['embed_model']})")
-    have = installed_models()
-    for model in (prof["embed_model"], prof["chat_model"]):
-        if not any(h == model or h.startswith(model + ":") or h.split(":")[0] == model for h in have):
-            say(f"Downloading model {model} (one time)")
-            if run([exe, "pull", model]) != 0:
-                sys.exit(f"Could not download {model}. Check your internet connection and retry.")
-
-
 # ------------------------------------------------------------------ frontend
 def ensure_frontend() -> None:
     if (FRONTEND / "dist" / "index.html").exists():
@@ -171,10 +92,6 @@ def ensure_frontend() -> None:
 def main() -> None:
     args = set(sys.argv[1:])
     ensure_venv("--reinstall" in args)
-    exe = ensure_ollama()
-    ensure_ollama_running(exe)
-    if "--skip-models" not in args:
-        ensure_models(exe)
     ensure_frontend()
 
     url = f"http://127.0.0.1:{PORT}"

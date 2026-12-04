@@ -4,13 +4,12 @@ import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import QueryStudio from './components/QueryStudio';
 import KnowledgeVault from './components/KnowledgeVault';
-import TelemetryView from './components/TelemetryView';
 import SettingsView from './components/SettingsView';
-import CommandPalette from './components/CommandPalette';
-import OnDeviceModal from './components/OnDeviceModal';
+import SetupScreen from './components/SetupScreen';
 import { ThemeProvider } from './context/ThemeContext';
 import { 
   getHealth, 
+  getSetupStatus,
   getDocuments, 
   getDocumentDetails, 
   deleteDocument, 
@@ -39,8 +38,6 @@ function AppContent() {
   const [activeTemporarySession, setActiveTemporarySession] = useState(null);
   const [isTemporaryMode, setIsTemporaryMode] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [isOnDeviceModalOpen, setIsOnDeviceModalOpen] = useState(false);
   const queryClient = useQueryClient();
 
   // Persist active session in localStorage
@@ -56,13 +53,9 @@ function AppContent() {
     }
   }, [activeSessionId]);
 
-  // Global Shortcuts: Cmd+K / Ctrl+K (Command Palette), Cmd+N / Ctrl+N (New Chat)
+  // Global shortcut: Cmd+N / Ctrl+N (New Chat)
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setIsCommandPaletteOpen(prev => !prev);
-      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n' && !e.shiftKey) {
         e.preventDefault();
         createChatMutation.mutate();
@@ -76,8 +69,7 @@ function AppContent() {
   // 1. PostgreSQL Chat Sessions Query
   const { 
     data: sessions = [], 
-    isSuccess: isSessionsSuccess,
-    refetch: refetchSessions 
+    isSuccess: isSessionsSuccess
   } = useQuery({
     queryKey: ['chats'],
     queryFn: getChatSessions,
@@ -100,8 +92,7 @@ function AppContent() {
 
   // 2. Active Session Messages Query
   const { 
-    data: activeSessionData,
-    refetch: refetchActiveSession 
+    data: activeSessionData
   } = useQuery({
     queryKey: ['chat', activeSessionId],
     queryFn: () => getChatSession(activeSessionId),
@@ -259,9 +250,7 @@ function AppContent() {
 
   // 5. Health Telemetry Query (Auto-refetches every 10s)
   const { 
-    data: healthData, 
-    refetch: refetchHealth, 
-    isFetching: isFetchingHealth 
+    data: healthData
   } = useQuery({
     queryKey: ['health'],
     queryFn: getHealth,
@@ -271,9 +260,7 @@ function AppContent() {
   // 6. Documents Query
   const { 
     data: documents = [], 
-    isLoading: isLoadingDocs, 
-    refetch: refetchDocs,
-    isFetching: isFetchingDocs 
+    isLoading: isLoadingDocs
   } = useQuery({
     queryKey: ['documents'],
     queryFn: getDocuments,
@@ -345,13 +332,6 @@ function AppContent() {
     createChatMutation.mutate();
   };
 
-  const handleRefreshAll = () => {
-    refetchHealth();
-    refetchDocs();
-    refetchSessions();
-    if (activeSessionId) refetchActiveSession();
-  };
-
   return (
     <div className="flex h-screen w-screen overflow-hidden vault-bg text-[var(--text)] font-sans select-none">
       {/* Slim Sidebar with Collapsible State */}
@@ -368,7 +348,6 @@ function AppContent() {
         documents={documents}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-        onOpenAudit={() => setIsOnDeviceModalOpen(true)}
         isTemporaryActive={isTemporaryMode}
         hasActiveTemporarySession={!!activeTemporarySession}
         onStartTemporaryChat={handleToggleTemporaryMode}
@@ -380,10 +359,6 @@ function AppContent() {
         <Header 
           activeTab={activeTab} 
           healthData={healthData}
-          isRefetching={isFetchingHealth || isFetchingDocs}
-          onRefresh={handleRefreshAll}
-          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-          onOpenAudit={() => setIsOnDeviceModalOpen(true)}
         />
 
         {/* View Switcher */}
@@ -416,10 +391,6 @@ function AppContent() {
             />
           )}
 
-          {activeTab === 'telemetry' && (
-            <TelemetryView healthData={healthData} />
-          )}
-
           {activeTab === 'settings' && (
             <SettingsView 
               onWipeAllData={handleWipeAllData}
@@ -429,34 +400,39 @@ function AppContent() {
           )}
         </main>
       </div>
-
-      {/* Command Palette (Cmd/Ctrl + K) */}
-      <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        onNavigate={(tab) => setActiveTab(tab)}
-        onNewChat={handleNewChat}
-        sessions={sessions}
-        onSelectSession={handleSelectSession}
-        onOpenAudit={() => setIsOnDeviceModalOpen(true)}
-      />
-
-      {/* On-Device Architecture Verification Modal */}
-      <OnDeviceModal
-        isOpen={isOnDeviceModalOpen}
-        onClose={() => setIsOnDeviceModalOpen(false)}
-        healthData={healthData}
-        documents={documents}
-        sessions={sessions}
-      />
     </div>
   );
+}
+
+// Shows the first-run setup screen until the device has everything it needs, then the app.
+function SetupGate({ children }) {
+  const { data: status, isFetching, refetch, isError } = useQuery({
+    queryKey: ['setup'],
+    queryFn: getSetupStatus,
+    refetchInterval: (q) => (q.state.data?.ready ? false : (q.state.data?.download?.state === 'running' ? 1000 : 4000)),
+    retry: 2,
+  });
+
+  if (isError && !status) {
+    return (
+      <div className="min-h-screen flex items-center justify-center vault-bg text-[var(--text-muted)] text-sm">
+        Cannot reach the NOSave server. Make sure start.bat is still running.
+      </div>
+    );
+  }
+  if (!status) {
+    return <div className="min-h-screen flex items-center justify-center vault-bg text-[var(--text-muted)] text-sm">Checking your device…</div>;
+  }
+  if (!status.ready) return <SetupScreen status={status} isChecking={isFetching} onRecheck={refetch} />;
+  return children;
 }
 
 export default function App() {
   return (
     <ThemeProvider>
-      <AppContent />
+      <SetupGate>
+        <AppContent />
+      </SetupGate>
     </ThemeProvider>
   );
 }

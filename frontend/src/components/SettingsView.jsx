@@ -99,7 +99,7 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
       {/* 1. Theme Configuration */}
       <div className="bg-[var(--surface-1)] rounded-[var(--r-lg)] p-6 border border-[var(--border)] space-y-4 shadow-sm">
         <div className="space-y-0.5">
-          <h3 className="text-xs font-semibold text-[var(--text)] font-mono uppercase tracking-wider">
+          <h3 className="text-xs font-medium text-[var(--text)]">
             Interface Theme
           </h3>
           <p className="text-xs text-[var(--text-muted)]">
@@ -118,8 +118,8 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
           >
             <Moon className={`w-4 h-4 ${theme === 'dark' ? 'text-[var(--accent)]' : ''}`} />
             <div>
-              <div className="text-xs font-semibold">Quiet Vault (Dark)</div>
-              <div className="text-[10px] text-[var(--text-faint)]">Warm near-black</div>
+              <div className="text-xs font-medium">Quiet Vault (Dark)</div>
+              <div className="text-[11px] text-[var(--text-faint)]">Warm near-black</div>
             </div>
           </button>
 
@@ -133,8 +133,8 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
           >
             <Sun className={`w-4 h-4 ${theme === 'light' ? 'text-[var(--accent)]' : ''}`} />
             <div>
-              <div className="text-xs font-semibold">Warm Paper (Light)</div>
-              <div className="text-[10px] text-[var(--text-faint)]">Editorial neutral</div>
+              <div className="text-xs font-medium">Warm Paper (Light)</div>
+              <div className="text-[11px] text-[var(--text-faint)]">Editorial neutral</div>
             </div>
           </button>
 
@@ -148,8 +148,8 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
           >
             <Laptop className={`w-4 h-4 ${theme === 'system' ? 'text-[var(--accent)]' : ''}`} />
             <div>
-              <div className="text-xs font-semibold">System Match</div>
-              <div className="text-[10px] text-[var(--text-faint)]">Automatic sync</div>
+              <div className="text-xs font-medium">System Match</div>
+              <div className="text-[11px] text-[var(--text-faint)]">Automatic sync</div>
             </div>
           </button>
         </div>
@@ -162,7 +162,7 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
             <Sliders className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-xs font-semibold text-[var(--text)] font-mono uppercase tracking-wider">
+            <h3 className="text-xs font-medium text-[var(--text)]">
               Local RAG Engine Parameters
             </h3>
             <p className="text-xs text-[var(--text-muted)]">Fine-tune retrieval depth and SLM generation behavior.</p>
@@ -172,9 +172,9 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
         <div className="space-y-5 text-xs">
           {/* Top-K Retrieval */}
           <div className="space-y-1.5">
-            <div className="flex justify-between font-mono">
+            <div className="flex justify-between">
               <span className="text-[var(--text)]">Top-K Retrieval Chunks</span>
-              <span className="text-[var(--accent)] font-bold tabular-nums">{topKRetrieval} chunks</span>
+              <span className="text-[var(--accent)] font-semibold tabular-nums">{topKRetrieval} chunks</span>
             </div>
             <input
               type="range"
@@ -184,16 +184,16 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
               onChange={(e) => setTopKRetrieval(Number(e.target.value))}
               className="w-full accent-[var(--accent)] cursor-pointer"
             />
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="text-xs text-[var(--text-muted)]">
               Number of top context chunks retrieved by hybrid (cosine + keyword) search.
             </p>
           </div>
 
           {/* Similarity Threshold */}
           <div className="space-y-1.5">
-            <div className="flex justify-between font-mono">
+            <div className="flex justify-between">
               <span className="text-[var(--text)]">Cosine Similarity Threshold</span>
-              <span className="text-[var(--accent)] font-bold tabular-nums">{similarityThreshold.toFixed(2)}</span>
+              <span className="text-[var(--accent)] font-semibold tabular-nums">{similarityThreshold.toFixed(2)}</span>
             </div>
             <input
               type="range"
@@ -204,16 +204,16 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
               onChange={(e) => setSimilarityThreshold(Number(e.target.value))}
               className="w-full accent-[var(--accent)] cursor-pointer"
             />
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="text-xs text-[var(--text-muted)]">
               Minimum cosine similarity required to trigger grounded RAG vs. direct conversational AI.
             </p>
           </div>
 
           {/* Temperature */}
           <div className="space-y-1.5">
-            <div className="flex justify-between font-mono">
+            <div className="flex justify-between">
               <span className="text-[var(--text)]">Qwen3:4b Temperature</span>
-              <span className="text-[var(--accent)] font-bold tabular-nums">{temperature}</span>
+              <span className="text-[var(--accent)] font-semibold tabular-nums">{temperature}</span>
             </div>
             <input
               type="range"
@@ -224,14 +224,14 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
               onChange={(e) => setTemperature(Number(e.target.value))}
               className="w-full accent-[var(--accent)] cursor-pointer"
             />
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="text-xs text-[var(--text-muted)]">
               Controls SLM creativity. Lower values produce more grounded, factual answers.
             </p>
           </div>
         </div>
 
         <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between">
-          <span className="text-[11px] font-mono text-[var(--text-faint)]">Saved on this device</span>
+          <span className="text-xs text-[var(--text-faint)]">Saved on this device</span>
           <button
             onClick={handleSave}
             className="btn-primary"
@@ -245,7 +245,7 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
       {/* 3. Signature Local-First Data Management (Export / Import / Wipe) */}
       <div className="bg-[var(--surface-1)] rounded-[var(--r-lg)] p-6 border border-[var(--border)] space-y-4 shadow-sm">
         <div className="space-y-0.5">
-          <h3 className="text-xs font-semibold text-[var(--text)] font-mono uppercase tracking-wider">
+          <h3 className="text-xs font-medium text-[var(--text)]">
             Local Data Portability & Hygiene
           </h3>
           <p className="text-xs text-[var(--text-muted)]">
@@ -259,11 +259,11 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
             onClick={handleExportData}
             className="btn-secondary !h-auto !py-3 flex flex-col items-start gap-1 text-left"
           >
-            <div className="flex items-center gap-2 font-semibold text-xs text-[var(--text)]">
+            <div className="flex items-center gap-2 font-medium text-xs text-[var(--text)]">
               <Download className="w-3.5 h-3.5 text-[var(--accent)]" />
               <span>Export Vault</span>
             </div>
-            <span className="text-[10px] text-[var(--text-faint)] leading-snug">
+            <span className="text-[11px] text-[var(--text-faint)] leading-snug">
               Download JSON backup of all sessions and parameters.
             </span>
           </button>
@@ -276,11 +276,11 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
               onChange={handleImportData} 
               className="hidden" 
             />
-            <div className="flex items-center gap-2 font-semibold text-xs text-[var(--text)]">
+            <div className="flex items-center gap-2 font-medium text-xs text-[var(--text)]">
               <Upload className="w-3.5 h-3.5 text-[var(--accent)]" />
               <span>Import Vault</span>
             </div>
-            <span className="text-[10px] text-[var(--text-faint)] leading-snug">
+            <span className="text-[11px] text-[var(--text-faint)] leading-snug">
               Restore local settings and conversation records from file.
             </span>
           </label>
@@ -293,11 +293,11 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
             }}
             className="btn-danger !h-auto !py-3 flex flex-col items-start gap-1 text-left"
           >
-            <div className="flex items-center gap-2 font-semibold text-xs">
+            <div className="flex items-center gap-2 font-medium text-xs">
               <Trash2 className="w-3.5 h-3.5" />
               <span>Wipe Local Data</span>
             </div>
-            <span className="text-[10px] opacity-80 leading-snug">
+            <span className="text-[11px] opacity-80 leading-snug">
               Purge chat conversations and database history with confirmation.
             </span>
           </button>
@@ -316,7 +316,7 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-2.5 text-[var(--danger)]">
                 <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-                <h3 className="text-sm font-semibold text-[var(--text)]">
+                <h3 className="text-sm font-medium text-[var(--text)]">
                   Confirm Local Vault Wipe
                 </h3>
               </div>
@@ -333,15 +333,15 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
             </p>
 
             <div className="space-y-1.5">
-              <label className="text-[11px] font-mono text-[var(--text-faint)] uppercase">
-                Type <span className="font-bold text-[var(--danger)]">WIPE</span> to confirm:
+              <label className="text-xs text-[var(--text-faint)]">
+                Type <span className="font-semibold text-[var(--danger)]">WIPE</span> to confirm:
               </label>
               <input
                 type="text"
                 value={wipeConfirmText}
                 onChange={(e) => setWipeConfirmText(e.target.value)}
                 placeholder="WIPE"
-                className="vault-input font-mono uppercase"
+                className="vault-input "
                 autoFocus
               />
             </div>

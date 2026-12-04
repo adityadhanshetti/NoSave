@@ -15,7 +15,7 @@ function CodeBlock({ language, children }) {
 
   return (
     <div className="relative my-3 rounded-[var(--r-md)] overflow-hidden bg-[var(--surface-2)] border border-[var(--border)] shadow-sm group">
-      <div className="flex items-center justify-between px-3.5 py-1.5 bg-[var(--surface-3)] border-b border-[var(--border)] text-[10px] font-mono text-[var(--text-muted)]">
+      <div className="flex items-center justify-between px-3.5 py-1.5 bg-[var(--surface-3)] border-b border-[var(--border)] text-[11px] font-mono text-[var(--text-muted)]">
         <span className="uppercase">{language || 'code'}</span>
         <button
           onClick={handleCopy}
@@ -26,7 +26,7 @@ function CodeBlock({ language, children }) {
           <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
       </div>
-      <pre className="p-3.5 overflow-x-auto text-[11px] font-mono text-[var(--accent)] leading-relaxed">
+      <pre className="p-3.5 overflow-x-auto text-xs font-mono text-[var(--accent)] leading-relaxed">
         <code>{codeString}</code>
       </pre>
     </div>
@@ -49,23 +49,23 @@ export default function MarkdownRenderer({ content }) {
               );
             }
             return (
-              <code className="px-1.5 py-0.5 rounded-[var(--r-sm)] bg-[var(--surface-2)] border border-[var(--border)] font-mono text-[11px] text-[var(--accent)] font-medium">
+              <code className="px-1.5 py-0.5 rounded-[var(--r-sm)] bg-[var(--surface-2)] border border-[var(--border)] font-mono text-xs text-[var(--accent)] font-medium">
                 {children}
               </code>
             );
           },
           h1: ({ children }) => (
-            <h1 className="text-base font-semibold text-[var(--text)] tracking-tight mt-4 mb-2 border-b border-[var(--border)] pb-1">
+            <h1 className="text-base font-medium text-[var(--text)] tracking-tight mt-4 mb-2 border-b border-[var(--border)] pb-1">
               {children}
             </h1>
           ),
           h2: ({ children }) => (
-            <h2 className="text-sm font-semibold text-[var(--text)] tracking-tight mt-3 mb-1.5">
+            <h2 className="text-sm font-medium text-[var(--text)] tracking-tight mt-3 mb-1.5">
               {children}
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="text-xs font-semibold text-[var(--accent)] tracking-tight mt-2.5 mb-1 font-mono uppercase">
+            <h3 className="text-xs font-medium text-[var(--accent)] tracking-tight mt-2.5 mb-1 ">
               {children}
             </h3>
           ),
@@ -80,12 +80,12 @@ export default function MarkdownRenderer({ content }) {
           ),
           table: ({ children }) => (
             <div className="overflow-x-auto my-3 rounded-[var(--r-md)] border border-[var(--border)] shadow-sm">
-              <table className="min-w-full divide-y divide-[var(--border)] text-[11px] font-mono">
+              <table className="min-w-full divide-y divide-[var(--border)] text-xs font-mono">
                 {children}
               </table>
             </div>
           ),
-          thead: ({ children }) => <thead className="bg-[var(--surface-3)] text-[var(--text)] font-semibold">{children}</thead>,
+          thead: ({ children }) => <thead className="bg-[var(--surface-3)] text-[var(--text)] font-medium">{children}</thead>,
           tbody: ({ children }) => <tbody className="divide-y divide-[var(--border)] bg-[var(--surface-1)]">{children}</tbody>,
           tr: ({ children }) => <tr className="hover:bg-[var(--surface-2)] transition-colors">{children}</tr>,
           th: ({ children }) => <th className="px-3 py-2 text-left text-[var(--text)]">{children}</th>,

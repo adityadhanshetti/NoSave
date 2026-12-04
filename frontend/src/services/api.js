@@ -349,3 +349,17 @@ export async function streamTemporaryQueryText({
   }
 }
 
+
+// First-run setup (device check + model download)
+export async function getSetupStatus() {
+  const res = await fetch(`${BASE_URL}/api/setup/status`);
+  if (!res.ok) throw new Error('Could not read setup status');
+  return res.json();
+}
+
+export async function startSetupDownload() {
+  const res = await fetch(`${BASE_URL}/api/setup/start`, { method: 'POST' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'Could not start the download');
+  return data;
+}

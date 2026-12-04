@@ -37,7 +37,7 @@ class Settings(BaseSettings):
 
     # ---- LLM routing: Colibri first, Ollama as automatic fallback --------------------------
     # Colibri (github.com/JustVugg/colibri) exposes an OpenAI-compatible API via `coli serve`.
-    COLIBRI_ENABLED: bool = True
+    COLIBRI_ENABLED: bool = False   # on hold: Ollama is the default engine; set true to try Colibri first
     COLIBRI_BASE_URL: str = "http://127.0.0.1:8100/v1"   # set to wherever `coli serve` listens
     COLIBRI_MODEL: str = ""            # empty = first model reported by /v1/models
     COLIBRI_API_KEY: str = ""          # optional Bearer token
