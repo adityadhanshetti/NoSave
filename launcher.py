@@ -29,7 +29,20 @@ VENV = ROOT / ".venv"
 IS_WIN = platform.system() == "Windows"
 PY = VENV / ("Scripts/python.exe" if IS_WIN else "bin/python")
 OLLAMA_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-PORT = int(os.environ.get("PORT", "8000"))
+
+
+def _env_file_value(key: str, default: str) -> str:
+    """PORT may also be set in backend/.env (the process environment wins)."""
+    try:
+        for line in (BACKEND / ".env").read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith(key + "="):
+                return line.split("=", 1)[1].split("#", 1)[0].strip() or default
+    except OSError:
+        pass
+    return default
+
+
+PORT = int(os.environ.get("PORT") or _env_file_value("PORT", "8000"))
 
 
 def say(msg: str) -> None:
