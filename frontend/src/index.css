@@ -18,40 +18,46 @@
    Default: Dark ("Quiet Vault" - warm near-black with faint green tint)
    ========================================================================== */
 :root {
-  /* Surfaces (warm near-black with faint green tint) */
-  --bg:            #0C0D0B;
-  --surface-1:     #121310;
-  --surface-2:     #181A15;
-  --surface-3:     #1F211B;
-  --overlay:       rgba(8, 9, 7, 0.72);
+  /* Surfaces: neutral dark greys with a teal accent (chat look inspired by Colibri's UI) */
+  --bg:            #141414;
+  --surface-1:     #1A1A1A;
+  --surface-2:     #222222;
+  --surface-3:     #2A2A2A;
+  --overlay:       rgba(10, 10, 10, 0.72);
 
   /* Text */
-  --text:          #ECEAE0;
-  --text-muted:    #9A988B;
-  --text-faint:    #6F6D62;
+  --text:          #ECECEC;
+  --text-muted:    #8B8B8B;
+  --text-faint:    #6B6B6B;
 
-  /* Borders (alpha-based, organic not mechanical) */
-  --border:        rgba(236, 234, 224, 0.08);
-  --border-strong: rgba(236, 234, 224, 0.16);
+  /* Borders */
+  --border:        #262626;
+  --border-strong: #333333;
 
-  /* Accent: "Signal Lime" — the single brand color */
-  --accent:        #B8F25B;
-  --accent-hover:  #C9F67F;
-  --accent-ink:    #0C0D0B;   /* text on accent */
-  --accent-soft:   rgba(184, 242, 91, 0.12);
-  --accent-ring:   rgba(184, 242, 91, 0.45);
+  /* Accent: teal, the single brand color */
+  --accent:        #38C6C6;
+  --accent-hover:  #5FD7D7;
+  --accent-ink:    #062222;   /* text on accent */
+  --accent-soft:   rgba(56, 198, 198, 0.13);
+  --accent-ring:   rgba(56, 198, 198, 0.45);
 
   /* Status */
-  --success:       #5FD39A;
-  --warning:       #F2B84B;
-  --danger:        #F26B5B;
-  --info:          #8FB8F2;
+  --success:       #4AD08A;
+  --warning:       #F8C96A;
+  --danger:        #FF7A88;
+  --info:          #3AA9FF;
+
+  /* Chat */
+  --code-bg:       #0C0C0C;
+  --user-bubble:   var(--surface-2);
+  --chat-max:      820px;       /* centered thread width */
+  --composer-max:  930px;
 
   /* Radius */
   --r-sm: 6px;
-  --r-md: 10px;
+  --r-md: 11px;
   --r-lg: 14px;
-  --r-xl: 20px;
+  --r-xl: 18px;
   --r-pill: 999px;
 
   /* Elevation (very subtle) */
@@ -71,52 +77,54 @@
 }
 
 [data-theme="light"] {
-  --bg:            #F4F3EE;
-  --surface-1:     #FAF9F5;
-  --surface-2:     #FFFFFF;
-  --surface-3:     #EDECE5;
-  --overlay:       rgba(20, 20, 16, 0.4);
-  --text:          #1A1A16;
-  --text-muted:    #5C5B52;
-  --text-faint:    #8A887C;
-  --border:        rgba(26, 26, 22, 0.10);
-  --border-strong: rgba(26, 26, 22, 0.20);
-  --accent:        #3E7A0A;   /* darker lime for contrast on light */
-  --accent-hover:  #336608;
+  --bg:            #F7F7F6;
+  --surface-1:     #FFFFFF;
+  --surface-2:     #F1F1EF;
+  --surface-3:     #E9E9E6;
+  --overlay:       rgba(20, 20, 20, 0.4);
+  --text:          #1B1B1B;
+  --text-muted:    #6E6E6E;
+  --text-faint:    #8E8E8E;
+  --border:        #ECECEA;
+  --border-strong: #DCDCD8;
+  --accent:        #0A8C8C;
+  --accent-hover:  #077171;
   --accent-ink:    #FFFFFF;
-  --accent-soft:   rgba(62, 122, 10, 0.10);
-  --accent-ring:   rgba(62, 122, 10, 0.40);
-  --success:       #187A50;
-  --warning:       #7F5900;
-  --danger:        #C23B2B;
-  --info:          #2F5FA8;
-  --shadow-1: 0 1px 2px rgba(26,26,22,0.08);
-  --shadow-2: 0 8px 30px rgba(26,26,22,0.12);
+  --accent-soft:   #E2F5F5;
+  --accent-ring:   rgba(10, 140, 140, 0.40);
+  --success:       #108A4A;
+  --warning:       #8A5A00;
+  --danger:        #C42A3A;
+  --info:          #0F8FF0;
+  --code-bg:       #15191D;
+  --shadow-1: 0 1px 2px rgba(15,23,42,0.06);
+  --shadow-2: 0 10px 40px rgba(15,23,42,0.12);
 }
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg:            #F4F3EE;
-    --surface-1:     #FAF9F5;
-    --surface-2:     #FFFFFF;
-    --surface-3:     #EDECE5;
-    --overlay:       rgba(20, 20, 16, 0.4);
-    --text:          #1A1A16;
-    --text-muted:    #5C5B52;
-    --text-faint:    #8A887C;
-    --border:        rgba(26, 26, 22, 0.10);
-    --border-strong: rgba(26, 26, 22, 0.20);
-    --accent:        #3E7A0A;
-    --accent-hover:  #336608;
+    --bg:            #F7F7F6;
+    --surface-1:     #FFFFFF;
+    --surface-2:     #F1F1EF;
+    --surface-3:     #E9E9E6;
+    --overlay:       rgba(20, 20, 20, 0.4);
+    --text:          #1B1B1B;
+    --text-muted:    #6E6E6E;
+    --text-faint:    #8E8E8E;
+    --border:        #ECECEA;
+    --border-strong: #DCDCD8;
+    --accent:        #0A8C8C;
+    --accent-hover:  #077171;
     --accent-ink:    #FFFFFF;
-    --accent-soft:   rgba(62, 122, 10, 0.10);
-    --accent-ring:   rgba(62, 122, 10, 0.40);
-    --success:       #187A50;
-    --warning:       #7F5900;
-    --danger:        #C23B2B;
-    --info:          #2F5FA8;
-    --shadow-1: 0 1px 2px rgba(26,26,22,0.08);
-    --shadow-2: 0 8px 30px rgba(26,26,22,0.12);
+    --accent-soft:   #E2F5F5;
+    --accent-ring:   rgba(10, 140, 140, 0.40);
+    --success:       #108A4A;
+    --warning:       #8A5A00;
+    --danger:        #C42A3A;
+    --info:          #0F8FF0;
+    --code-bg:       #15191D;
+    --shadow-1: 0 1px 2px rgba(15,23,42,0.06);
+    --shadow-2: 0 10px 40px rgba(15,23,42,0.12);
   }
 }
 
@@ -287,7 +295,7 @@ body {
   gap: 6px;
   height: 36px;
   padding: 0 14px;
-  background-color: rgba(242, 107, 91, 0.12);
+  background-color: rgba(255, 122, 136, 0.12);
   color: var(--danger);
   font-family: var(--font-sans);
   font-size: 13px;
@@ -364,8 +372,37 @@ body {
 .vault-badge-accent {
   background-color: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid rgba(184, 242, 91, 0.25);
+  border: 1px solid var(--accent-ring);
 }
+
+/* ==========================================================================
+   Chat primitives (Colibri-style): borderless assistant text, right-aligned user bubble,
+   rounded composer, blinking streaming caret
+   ========================================================================== */
+.chat-thread { max-width: var(--chat-max); margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.msg-user {
+  align-self: flex-end; max-width: 85%; white-space: pre-wrap;
+  padding: 11px 16px; border-radius: 18px 18px 6px 18px;
+  background: var(--user-bubble); border: 1px solid var(--border);
+}
+.msg-assistant { display: flex; flex-direction: column; gap: 12px; color: var(--text); width: 100%; }
+.composer {
+  max-width: var(--composer-max); margin: 0 auto; min-height: 58px;
+  background: var(--surface-1); border: 1px solid var(--border-strong);
+  border-radius: 14px; box-shadow: var(--shadow-2);
+  transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.stream-caret {
+  display: inline-block; width: 8px; height: 16px; margin-left: 2px; vertical-align: text-bottom;
+  background: var(--accent); animation: caret-blink .8s steps(1) infinite;
+}
+@keyframes caret-blink { 50% { opacity: 0; } }
+.typing-dots { display: inline-flex; gap: 4px; }
+.typing-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); animation: dot-pulse 1s infinite; }
+.typing-dots i:nth-child(2) { animation-delay: .15s; }
+.typing-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 
 .vault-badge-success {
   background-color: rgba(95, 211, 154, 0.12);

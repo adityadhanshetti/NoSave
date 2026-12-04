@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   ArrowUp, 
-  Image as ImageIcon, 
   Layers, 
   Copy, 
   Check, 
@@ -43,8 +42,6 @@ export default function QueryStudio({
   const [inputText, setInputText] = useState('');
   const [selectedDocId, setSelectedDocId] = useState('');
   const [useDocuments, setUseDocuments] = useState(true);
-  const [queryImage, setQueryImage] = useState(null);
-  const [imagePreview, setImagePreview] = useState(null);
   const [isStreamingActive, setIsStreamingActive] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [tempUploadState, setTempUploadState] = useState(null); // { isUploading, progress, fileName, error }
@@ -138,8 +135,6 @@ export default function QueryStudio({
   // Reset input, attachments, transient state, and focus prompt on session change
   useEffect(() => {
     setInputText('');
-    setQueryImage(null);
-    setImagePreview(null);
     setLiveStreamMsg(null);
     setIsStreamingActive(false);
     setInspectedSource(null);
@@ -154,21 +149,6 @@ export default function QueryStudio({
     }
   }, [displayMessages.length, isStreamingActive, liveStreamMsg?.assistant?.content]);
 
-  // Handle Image input
-  const handleImageChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setQueryImage(file);
-      setImagePreview(URL.createObjectURL(file));
-    }
-  };
-
-  const removeQueryImage = () => {
-    setQueryImage(null);
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImagePreview(null);
-  };
-
   // Copy assistant response
   const handleCopy = (text, idx) => {
     navigator.clipboard.writeText(text);
@@ -182,19 +162,13 @@ export default function QueryStudio({
     if (isStreamingActive || !inputText.trim()) return;
 
     const currentText = inputText.trim();
-    const currentImg = queryImage;
-    const currentImgUrl = imagePreview;
-
     setInputText('');
-    setQueryImage(null);
-    setImagePreview(null);
 
     // Create transient optimistic messages during live generation
     const transientUser = {
       role: 'user',
       content: currentText,
-      modality: currentImg ? 'image_text' : 'text',
-      imageUrl: currentImgUrl,
+      modality: 'text',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
@@ -227,7 +201,6 @@ export default function QueryStudio({
         query: currentText,
         documentId: effectiveDocId,
         useDocuments: activeUseDocs,
-        imageFile: currentImg,
         onMeta: (meta) => {
           setLiveStreamMsg((prev) => prev ? {
             ...prev,
@@ -270,7 +243,6 @@ export default function QueryStudio({
       sessionId: sessionId,
       documentId: effectiveDocId,
       useDocuments: activeUseDocs,
-      imageFile: currentImg,
       onMeta: (meta) => {
         if (meta?.session_id) {
           currentActiveSessionId = meta.session_id;
@@ -368,7 +340,7 @@ export default function QueryStudio({
                   Temporary Incognito Session
                 </h2>
                 <p className="text-xs text-[var(--text-muted)] leading-relaxed max-w-md mb-6">
-                  Zero permanent traces. Supported documents, images, and queries run in local isolated memory and are purged automatically when ended.
+                  Zero permanent traces. Supported documents and queries run in local isolated memory and are purged automatically when ended.
                 </p>
 
                 <div className="grid grid-cols-3 gap-2.5 w-full text-center mb-6">
@@ -398,7 +370,7 @@ export default function QueryStudio({
                 Nothing leaves this device.
               </h2>
               <p className="text-xs text-[var(--text-muted)] leading-relaxed max-w-md mb-8">
-                Your conversations, files, and vectors are embedded locally via Ollama and stored in your air-gapped PostgreSQL database.
+                Your conversations, files, and vectors are embedded locally via Ollama and stored in an embedded SQLite file on this device.
               </p>
 
               <div className="grid grid-cols-2 gap-2.5 w-full text-left mb-6">
@@ -516,20 +488,11 @@ export default function QueryStudio({
                     </div>
 
                     {/* Bubble Content */}
-                    <div className={`p-4 rounded-[var(--r-lg)] text-xs leading-relaxed relative group ${
+                    <div className={`text-[13.5px] leading-relaxed relative group ${
                       isUser
-                        ? 'bg-[var(--surface-2)] text-[var(--text)] border border-[var(--border-strong)] rounded-tr-[var(--r-sm)]'
-                        : 'bg-[var(--surface-1)] text-[var(--text)] border border-[var(--border)] rounded-tl-[var(--r-sm)] shadow-sm'
+                        ? 'px-4 py-2.5 bg-[var(--surface-2)] text-[var(--text)] border border-[var(--border)] rounded-[18px_18px_6px_18px]'
+                        : 'py-1 text-[var(--text)]'
                     }`}>
-                      {/* Attached image if any */}
-                      {msg.imageUrl && (
-                        <img
-                          src={msg.imageUrl}
-                          alt="Attached"
-                          className="w-48 h-32 object-cover rounded-[var(--r-md)] mb-3 border border-[var(--border)]"
-                        />
-                      )}
-
                       {isUser ? (
                         <div className="whitespace-pre-wrap font-sans">
                           {msg.content}
@@ -538,7 +501,7 @@ export default function QueryStudio({
                         <div>
                           <MarkdownRenderer content={msg.content || ''} />
                           {msg.isStreaming && (
-                            <span className="inline-block w-1.5 h-3.5 ml-1 bg-[var(--accent)] animate-pulse align-middle" />
+                            <span className="stream-caret" />
                           )}
                         </div>
                       )}
@@ -599,7 +562,7 @@ export default function QueryStudio({
         </div>
 
         {/* Input Dock (Modern AI Chat bar) */}
-        <div className="p-4 md:px-12 pb-5 max-w-3xl w-full mx-auto">
+        <div className="composer-wrap p-4 md:px-12 pb-5 w-full mx-auto" style={{ maxWidth: 'var(--composer-max)' }}>
           <div className="bg-[var(--surface-1)] rounded-[var(--r-lg)] border border-[var(--border-strong)] p-2 shadow-lg focus-within:border-[var(--accent)] transition-all overflow-hidden relative">
             {/* Live Context Window Meter Bar along top edge of chat bar */}
             <div className="h-1 w-full bg-[var(--surface-3)] overflow-hidden flex -mt-2 -mx-2 mb-2 rounded-t-[var(--r-lg)]" title={`Live context usage: ${liveContextTokens} / ${maxTokens} (${liveUsagePercentage}%)`}>
@@ -613,17 +576,6 @@ export default function QueryStudio({
                 }`}
               />
             </div>
-
-            {/* Image Preview attachment */}
-            {imagePreview && (
-              <div className="flex items-center gap-2 p-2 mb-2 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--border)] w-fit">
-                <img src={imagePreview} alt="Attached" className="w-10 h-10 object-cover rounded-[var(--r-sm)]" />
-                <span className="text-[11px] font-mono text-[var(--text)] truncate max-w-xs">{queryImage?.name}</span>
-                <button onClick={removeQueryImage} className="text-[var(--text-muted)] hover:text-[var(--danger)] p-1">
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
 
             {/* Ephemeral Document Upload / Active File Indicator */}
             {isTemporary && temporaryData?.documents && temporaryData.documents.length > 0 && (
@@ -695,17 +647,8 @@ export default function QueryStudio({
               />
 
               <div className="flex items-center justify-between pt-1 border-t border-[var(--border)]">
-                {/* Left tools: Attach Image, Ephemeral Doc, Use Docs Toggle, Filter Document */}
+                {/* Left tools: Ephemeral Doc, Use Docs Toggle, Filter Document */}
                 <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
-                  {/* Image Attachment Button */}
-                  <label 
-                    className="p-1.5 rounded-[var(--r-sm)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] cursor-pointer transition-colors" 
-                    title="Attach Image for local OCR / vision analysis"
-                  >
-                    <ImageIcon className="w-4 h-4" />
-                    <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-                  </label>
-
                   {/* Ephemeral Document Upload Button (Temporary Chat Only) */}
                   {isTemporary && (
                     <label 

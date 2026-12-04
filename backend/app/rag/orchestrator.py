@@ -15,7 +15,6 @@ from app.core.prompts import (
     RAG_SYSTEM_PROMPT,
     GENERAL_SYSTEM_PROMPT,
     RAG_PROMPT_TEMPLATE,
-    IMAGE_QUERY_RELATION_PROMPT_PREFIX,
     get_intent_prompt_extension,
 )
 
@@ -60,16 +59,12 @@ class MultimodalRAGOrchestrator:
             formatted_blocks.append(f"{header}\n{c.get('content')}\n")
         return "\n".join(formatted_blocks)
 
-    def _build_grounded_prompt(self, query: str, context_str: str, query_image_str: str = "") -> str:
+    def _build_grounded_prompt(self, query: str, context_str: str) -> str:
         """Renders the grounded RAG user prompt (shared by persistent and temporary chats)."""
         return PromptTemplate(
             template=RAG_PROMPT_TEMPLATE,
-            input_variables=["context_str", "query_image_str", "question"]
-        ).format(
-            context_str=context_str,
-            query_image_str=query_image_str,
-            question=query
-        )
+            input_variables=["context_str", "question"]
+        ).format(context_str=context_str, question=query)
 
     async def _has_chunks(self, db: AsyncSession) -> bool:
         """Checks if any chunks exist in the vector database."""
@@ -100,7 +95,6 @@ class MultimodalRAGOrchestrator:
         self,
         query: str,
         db: AsyncSession,
-        query_image_bytes: Optional[bytes] = None,
         document_id: Optional[str] = None,
         chat_history: Optional[List[Dict[str, str]]] = None,
         use_documents: bool = True
@@ -121,17 +115,8 @@ class MultimodalRAGOrchestrator:
                 "context_window": context_info["metrics"]
             }
 
-        query_image_str = ""
-        if query_image_bytes:
-            logger.info("Analyzing user attached query image via Qwen3-VL")
-            user_img_desc = await ollama_provider.analyze_image(
-                query_image_bytes,
-                prompt=IMAGE_QUERY_RELATION_PROMPT_PREFIX + query
-            )
-            query_image_str = f"User Attached Image Description:\n{user_img_desc}\n"
-
         # 1. Fast-path: Greetings and small talk
-        if self.is_conversational(query) and not query_image_bytes and not document_id and not chat_history:
+        if self.is_conversational(query) and not document_id and not chat_history:
             logger.info("Fast-path: Conversational query detected, skipping retrieval", query=query)
             context_info = context_compactor.process_context(GENERAL_SYSTEM_PROMPT, query, chat_history)
             messages = self._build_chat_messages(query, context_info["history"])
@@ -147,7 +132,7 @@ class MultimodalRAGOrchestrator:
 
         # 2. Check if any documents are indexed
         has_documents = await self._has_chunks(db)
-        if not has_documents and not query_image_bytes:
+        if not has_documents:
             logger.info("Fast-path: No indexed documents in database, answering directly with memory", query=query)
             context_info = context_compactor.process_context(GENERAL_SYSTEM_PROMPT, query, chat_history)
             messages = self._build_chat_messages(query, context_info["history"])
@@ -175,20 +160,12 @@ class MultimodalRAGOrchestrator:
         # 4. Confidence Gating: If no relevant matches found, answer with general knowledge & chat memory
         if not candidates or max_confidence < settings.SIMILARITY_THRESHOLD:
             logger.info("Adaptive RAG: Low similarity, answering with general knowledge", confidence=max_confidence)
-            prompt = query
-            if query_image_str:
-                prompt = f"{query_image_str}\n\nQuestion: {query}"
-            context_info = context_compactor.process_context(
-                GENERAL_SYSTEM_PROMPT, 
-                query, 
-                chat_history, 
-                query_image_str=query_image_str
-            )
-            messages = self._build_chat_messages(prompt, context_info["history"])
+            context_info = context_compactor.process_context(GENERAL_SYSTEM_PROMPT, query, chat_history)
+            messages = self._build_chat_messages(query, context_info["history"])
             return {
                 "is_rag": False,
                 "system_prompt": GENERAL_SYSTEM_PROMPT,
-                "prompt": prompt,
+                "prompt": query,
                 "messages": messages,
                 "sources": [],
                 "confidence": round(max_confidence, 2),
@@ -208,14 +185,13 @@ class MultimodalRAGOrchestrator:
             system_prompt=custom_system_prompt,
             query=query,
             chat_history=chat_history,
-            retrieved_chunks=top_chunks,
-            query_image_str=query_image_str
+            retrieved_chunks=top_chunks
         )
 
         active_chunks = context_info["chunks"]
         context_str = self._format_context(active_chunks)
 
-        prompt = self._build_grounded_prompt(query, context_str, query_image_str)
+        prompt = self._build_grounded_prompt(query, context_str)
 
         messages = self._build_chat_messages(prompt, context_info["history"])
 
@@ -236,7 +212,6 @@ class MultimodalRAGOrchestrator:
         self,
         query: str,
         db: AsyncSession,
-        query_image_bytes: Optional[bytes] = None,
         document_id: Optional[str] = None,
         query_modality: str = "text",
         chat_history: Optional[List[Dict[str, str]]] = None,
@@ -244,12 +219,11 @@ class MultimodalRAGOrchestrator:
         log_query: bool = True
     ) -> Dict[str, Any]:
         start_time = time.time()
-        logger.info("Executing adaptive multimodal query", query=query, modality=query_modality, history_turns=len(chat_history or []), use_documents=use_documents)
+        logger.info("Executing adaptive RAG query", query=query, history_turns=len(chat_history or []), use_documents=use_documents)
 
         plan = await self.prepare_execution_plan(
             query=query,
             db=db,
-            query_image_bytes=query_image_bytes,
             document_id=document_id,
             chat_history=chat_history,
             use_documents=use_documents
@@ -287,8 +261,7 @@ class MultimodalRAGOrchestrator:
             "context_window": plan.get("context_window", {}),
             "models_used": {
                 "embedding": settings.OLLAMA_EMBED_MODEL if plan["is_rag"] else None,
-                "generator": settings.OLLAMA_CHAT_MODEL,
-                "vision": settings.OLLAMA_VL_MODEL if query_image_bytes else None
+                "generator": settings.OLLAMA_CHAT_MODEL
             }
         }
 
@@ -296,7 +269,6 @@ class MultimodalRAGOrchestrator:
         self,
         query: str,
         db: AsyncSession,
-        query_image_bytes: Optional[bytes] = None,
         document_id: Optional[str] = None,
         query_modality: str = "text",
         chat_history: Optional[List[Dict[str, str]]] = None,
@@ -307,7 +279,6 @@ class MultimodalRAGOrchestrator:
         plan = await self.prepare_execution_plan(
             query=query,
             db=db,
-            query_image_bytes=query_image_bytes,
             document_id=document_id,
             chat_history=chat_history,
             use_documents=use_documents

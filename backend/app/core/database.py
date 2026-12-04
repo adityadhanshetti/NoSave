@@ -1,14 +1,26 @@
+from pathlib import Path
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
-from sqlalchemy import text
 from app.core.config import settings
 
-engine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=False,
-    future=True,
-    pool_pre_ping=True
-)
+# SQLite lives in a single local file: no Docker, no database server.
+if settings.DATABASE_URL.startswith("sqlite"):
+    _db_file = settings.DATABASE_URL.split("///", 1)[-1]
+    if _db_file and _db_file != ":memory:":
+        Path(_db_file).parent.mkdir(parents=True, exist_ok=True)
+
+engine = create_async_engine(settings.DATABASE_URL, echo=False, future=True)
+
+
+@event.listens_for(engine.sync_engine, "connect")
+def _sqlite_pragmas(dbapi_conn, _record):
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA foreign_keys=ON")
+    cur.execute("PRAGMA journal_mode=WAL")
+    cur.execute("PRAGMA synchronous=NORMAL")
+    cur.close()
+
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
@@ -30,23 +42,19 @@ async def get_db():
 
 
 async def init_db():
-    """Initializes pgvector extension and creates all database tables."""
+    """Creates all tables, indexes and the FTS5 keyword index."""
     async with engine.begin() as conn:
-        # Enable pgvector extension inside PostgreSQL
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
         # Import models so Base.metadata knows about them
         from app.storage.models import Document, DocumentChunk, QueryLog  # noqa
         await conn.run_sync(Base.metadata.create_all)
-        # Indexes (idempotent). The GIN expression matches the query in retrieval/vector_search.py.
-        # NOTE: no HNSW/IVFFlat on the 2560-dim embedding: pgvector indexes `vector` up to 2000 dims.
-        # To index it, store as halfvec (HNSW up to 4000 dims) or use a smaller embedding size.
         await conn.execute(text(
-            "CREATE INDEX IF NOT EXISTS ix_document_chunks_fts "
-            "ON document_chunks USING GIN (to_tsvector('english', content));"
+            "CREATE INDEX IF NOT EXISTS ix_document_chunks_document_id ON document_chunks (document_id)"
         ))
         await conn.execute(text(
-            "CREATE INDEX IF NOT EXISTS ix_document_chunks_document_id ON document_chunks (document_id);"
+            "CREATE INDEX IF NOT EXISTS ix_chat_messages_session_id ON chat_messages (session_id, created_at)"
         ))
+        # Keyword search: standalone FTS5 table kept in sync by the ingestion/delete code paths
         await conn.execute(text(
-            "CREATE INDEX IF NOT EXISTS ix_chat_messages_session_id ON chat_messages (session_id, created_at);"
+            "CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5("
+            "content, chunk_id UNINDEXED, document_id UNINDEXED, tokenize='porter unicode61')"
         ))

@@ -3,7 +3,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status
+from fastapi import APIRouter, Depends, Form, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -59,25 +59,22 @@ async def query_text(
     session_id: Optional[str] = Form(None),
     document_id: Optional[str] = Form(None),
     use_documents: bool = Form(True),
-    image: Optional[UploadFile] = File(None),
     db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
-    """Execute an adaptive text query with conversational memory loaded from PostgreSQL."""
+    """Execute an adaptive text query with conversational memory loaded from the local database."""
     try:
-        image_bytes = await image.read() if image else None
-        modality = "image_text" if image_bytes else "text"
+        modality = "text"
 
-        # 1. Ensure persistent session in PostgreSQL
+        # 1. Ensure persistent session
         session = await get_or_create_session(session_id, query, db)
 
-        # 2. Retrieve past conversation history from PostgreSQL
+        # 2. Retrieve past conversation history
         chat_history = await get_session_history(session.id, db)
 
-        # 3. Run multimodal query with conversational memory
+        # 3. Run RAG query with conversational memory
         result = await rag_orchestrator.answer_query(
             query=query,
             db=db,
-            query_image_bytes=image_bytes,
             document_id=document_id,
             query_modality=modality,
             chat_history=chat_history,
@@ -131,12 +128,10 @@ async def query_stream(
     session_id: Optional[str] = Form(None),
     document_id: Optional[str] = Form(None),
     use_documents: bool = Form(True),
-    image: Optional[UploadFile] = File(None),
     db: AsyncSession = Depends(get_db)
 ):
-    """Execute a query with progressive streaming and full conversational memory from PostgreSQL."""
-    image_bytes = await image.read() if image else None
-    modality = "image_text" if image_bytes else "text"
+    """Execute a query with progressive streaming and full conversational memory."""
+    modality = "text"
 
     session = await get_or_create_session(session_id, query, db)
     chat_history = await get_session_history(session.id, db)
@@ -148,7 +143,6 @@ async def query_stream(
             async for item in rag_orchestrator.stream_query(
                 query=query,
                 db=db,
-                query_image_bytes=image_bytes,
                 document_id=document_id,
                 query_modality=modality,
                 chat_history=chat_history,

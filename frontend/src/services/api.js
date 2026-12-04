@@ -111,12 +111,11 @@ export async function updateChatSession(sessionId, title) {
 }
 
 // Queries (Stream & Text with database session persistence)
-export async function queryText({ query, sessionId = null, documentId = null, imageFile = null }) {
+export async function queryText({ query, sessionId = null, documentId = null }) {
   const formData = new FormData();
   formData.append('query', query);
   if (sessionId) formData.append('session_id', sessionId);
   if (documentId) formData.append('document_id', documentId);
-  if (imageFile) formData.append('image', imageFile);
 
   const res = await fetch(`${BASE_URL}/api/query/text`, {
     method: 'POST',
@@ -134,8 +133,7 @@ export async function streamQueryText({
   sessionId = null, 
   documentId = null, 
   useDocuments = true,
-  imageFile = null, 
-  onMeta, 
+  onMeta,
   onToken, 
   onDone, 
   onError 
@@ -145,7 +143,6 @@ export async function streamQueryText({
   if (sessionId) formData.append('session_id', sessionId);
   if (documentId) formData.append('document_id', documentId);
   formData.append('use_documents', useDocuments ? 'true' : 'false');
-  if (imageFile) formData.append('image', imageFile);
 
   try {
     const res = await fetch(`${BASE_URL}/api/query/stream`, {
@@ -284,7 +281,6 @@ export async function streamTemporaryQueryText({
   query,
   documentId = null,
   useDocuments = true,
-  imageFile = null,
   onMeta,
   onToken,
   onDone,
@@ -298,7 +294,6 @@ export async function streamTemporaryQueryText({
   formData.append('query', query);
   if (documentId) formData.append('document_id', documentId);
   formData.append('use_documents', useDocuments ? 'true' : 'false');
-  if (imageFile) formData.append('image', imageFile);
 
   const headers = {};
   if (sessionToken) headers['X-Session-Token'] = sessionToken;

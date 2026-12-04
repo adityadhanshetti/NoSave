@@ -1,26 +1,24 @@
-import base64
 import json
 import httpx
 from typing import List, Dict, Any, Optional, AsyncGenerator
 import structlog
 from app.core.config import settings
-from app.core.prompts import IMAGE_DEFAULT_ANALYSIS_PROMPT
 
 logger = structlog.get_logger(__name__)
 
 
 class OllamaProvider:
-    """Provider for communicating with local Ollama instance hosting:
-    - qwen3-embedding:4b (Multimodal/text embeddings)
-    - qwen3:4b (Main SLM)
-    - qwen3-vl:4b (Vision model)
+    """Provider for a local Ollama instance. Models come from settings (auto-selected by RAM):
+    - OLLAMA_EMBED_MODEL: text embeddings (default nomic-embed-text)
+    - OLLAMA_CHAT_MODEL: answer generation (default qwen3:1.7b / qwen3:4b / qwen3:8b by hardware tier)
+    Text only; no vision model is required.
     """
 
     def __init__(self, base_url: str = settings.OLLAMA_BASE_URL):
         self.base_url = base_url.rstrip("/")
 
     async def get_embedding(self, text: str) -> List[float]:
-        """Generates embedding for a single text using qwen3-embedding:4b."""
+        """Generates embedding for a single text using the configured embedding model."""
         embeddings = await self.get_embeddings_batch([text])
         return embeddings[0] if embeddings else []
 
@@ -59,35 +57,6 @@ class OllamaProvider:
 
         return all_embeddings
 
-    async def analyze_image(self, image_bytes: bytes, prompt: Optional[str] = None) -> str:
-        """Analyzes an image using qwen3-vl:4b vision model to generate a rich description and OCR."""
-        if not prompt:
-            prompt = IMAGE_DEFAULT_ANALYSIS_PROMPT
-
-        base64_image = base64.b64encode(image_bytes).decode("utf-8")
-        url = f"{self.base_url}/api/chat"
-        payload = {
-            "model": settings.OLLAMA_VL_MODEL,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": prompt,
-                    "images": [base64_image]
-                }
-            ],
-            "stream": False
-        }
-
-        async with httpx.AsyncClient(timeout=180.0) as client:
-            try:
-                response = await client.post(url, json=payload)
-                response.raise_for_status()
-                data = response.json()
-                return data.get("message", {}).get("content", "").strip()
-            except Exception as e:
-                logger.error("Failed to analyze image via Qwen3-VL", error=str(e))
-                raise RuntimeError(f"Qwen3-VL image analysis error: {e}")
-
     async def generate_response(
         self, 
         prompt: Optional[str] = None, 
@@ -109,6 +78,7 @@ class OllamaProvider:
         payload = {
             "model": settings.OLLAMA_CHAT_MODEL,
             "messages": chat_messages,
+            "think": False,  # skip qwen3 reasoning traces: much faster on CPU-only laptops
             "stream": False,
             "options": {
                 "temperature": 0.1,
@@ -149,6 +119,7 @@ class OllamaProvider:
         payload = {
             "model": settings.OLLAMA_CHAT_MODEL,
             "messages": chat_messages,
+            "think": False,  # skip qwen3 reasoning traces: much faster on CPU-only laptops
             "stream": True,
             "options": {
                 "temperature": 0.1,
@@ -185,7 +156,6 @@ class OllamaProvider:
                         "required_models_present": {
                             "embed": any(settings.OLLAMA_EMBED_MODEL in m for m in models),
                             "chat": any(settings.OLLAMA_CHAT_MODEL in m for m in models),
-                            "vision": any(settings.OLLAMA_VL_MODEL in m for m in models),
                         }
                     }
             except Exception as e:

@@ -106,12 +106,12 @@ export default function Sidebar({
 
   const navItems = [
     { id: 'studio', label: 'Chat Studio', icon: Sparkles },
-    { id: 'vault', label: 'Knowledge Vault', icon: Database, badge: 'pgvector' },
+    { id: 'vault', label: 'Knowledge Vault', icon: Database, badge: 'sqlite' },
     { id: 'telemetry', label: 'Model Telemetry', icon: Cpu },
     { id: 'settings', label: 'Configuration', icon: Settings },
   ];
 
-  const isPgvectorReady = healthData?.database?.pgvector_extension;
+  const isPgvectorReady = healthData?.database?.status === 'connected';
   const isOllamaConnected = healthData?.ollama?.status === 'connected';
   const isMac = typeof window !== 'undefined' && navigator.platform.toUpperCase().indexOf('MAC') >= 0;
 
@@ -523,7 +523,7 @@ export default function Sidebar({
       {!isCollapsed ? (
         <div className="p-3 border-t border-[var(--border)] bg-[var(--surface-2)] text-[11px] space-y-1.5">
           <div className="flex items-center justify-between font-mono text-[10px]">
-            <span className="text-[var(--text-muted)]">PostgreSQL Vector</span>
+            <span className="text-[var(--text-muted)]">Local Database</span>
             <span className="flex items-center gap-1.5">
               <span className={`w-1.5 h-1.5 rounded-full ${isPgvectorReady ? 'bg-[var(--success)]' : 'bg-[var(--warning)]'}`} />
               <span className={isPgvectorReady ? 'text-[var(--success)] font-medium' : 'text-[var(--warning)]'}>

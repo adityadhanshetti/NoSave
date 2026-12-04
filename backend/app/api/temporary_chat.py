@@ -14,8 +14,7 @@ from app.core.security import read_validated_upload
 from app.core.prompts import (
     GENERAL_SYSTEM_PROMPT, 
     RAG_SYSTEM_PROMPT, 
-    get_intent_prompt_extension,
-    IMAGE_QUERY_RELATION_PROMPT_PREFIX
+    get_intent_prompt_extension
 )
 from app.temporary.manager import temporary_session_manager, TemporaryDocument
 from app.providers.ollama_provider import ollama_provider
@@ -25,13 +24,11 @@ from app.retrieval.vector_search import vector_search
 from app.nlp.query_processor import nlp_query_processor
 from app.ingestion.docling_parser import docling_parser
 from app.ingestion.excel_parser import excel_parser
-from app.ingestion.image_processor import image_processor
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/api/temp-chat", tags=["Temporary Chat"])
 
-SPREADSHEET_EXTENSIONS = {".xlsx", ".xls", ".xlsm", ".csv", ".tsv"}
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}
+SPREADSHEET_EXTENSIONS = {".xlsx", ".xls", ".xlsm", ".xlsb", ".csv", ".tsv"}
 
 
 class CreateTemporarySessionRequest(BaseModel):
@@ -164,8 +161,8 @@ async def upload_temporary_file(
     file: UploadFile = File(...),
     x_session_token: Optional[str] = Header(None, alias="X-Session-Token")
 ):
-    """Upload an ephemeral document or image strictly into the temporary session scope.
-    NEVER saved to permanent uploads directory and NEVER indexed into PostgreSQL.
+    """Upload an ephemeral document or spreadsheet strictly into the temporary session scope.
+    NEVER saved to permanent uploads directory and NEVER indexed into the database.
     """
     session = await _require_session(session_id, x_session_token)
 
@@ -179,12 +176,7 @@ async def upload_temporary_file(
     saved_temp_path.write_bytes(content)
 
     # Detect file type
-    if file_ext in IMAGE_EXTENSIONS:
-        file_type = "image"
-    elif file_ext in SPREADSHEET_EXTENSIONS:
-        file_type = "spreadsheet"
-    else:
-        file_type = "document"
+    file_type = "spreadsheet" if file_ext in SPREADSHEET_EXTENSIONS else "document"
 
     try:
         # 2. Extract chunks into memory
@@ -193,8 +185,6 @@ async def upload_temporary_file(
             raw_chunks = excel_parser.parse(str(saved_temp_path))
         elif file_type == "document":
             raw_chunks = docling_parser.parse(str(saved_temp_path))
-        elif file_type == "image":
-            raw_chunks = await image_processor.process(str(saved_temp_path))
 
         if not raw_chunks:
             raw_chunks = [{
@@ -256,17 +246,15 @@ async def temporary_query_stream(
     query: str = Form(...),
     document_id: Optional[str] = Form(None),
     use_documents: bool = Form(True),
-    image: Optional[UploadFile] = File(None),
     x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: AsyncSession = Depends(get_db)
 ):
     """Execute streaming query inside an isolated temporary chat session.
-    NEVER writes messages or responses to PostgreSQL or permanent storage.
+    NEVER writes messages or responses to the database or permanent storage.
     """
     session = await _require_session(session_id, x_session_token)
 
-    image_bytes = await image.read() if image else None
-    modality = "image_text" if image_bytes else "text"
+    modality = "text"
     chat_history = session.get_history()
 
     async def event_generator():
@@ -274,16 +262,7 @@ async def temporary_query_stream(
         full_answer = ""
         meta_info = {}
         try:
-            # 1. OCR / Vision analysis if temporary image attached
-            query_image_str = ""
-            if image_bytes:
-                user_img_desc = await ollama_provider.analyze_image(
-                    image_bytes,
-                    prompt=IMAGE_QUERY_RELATION_PROMPT_PREFIX + query
-                )
-                query_image_str = f"User Attached Image Description:\n{user_img_desc}\n"
-
-            # 2. Check if user explicitly chose NOT to use uploaded documents
+            # 1. Check if user explicitly chose NOT to use uploaded documents
             if not use_documents or document_id in ("none", "null", "false"):
                 context_info = context_compactor.process_context(GENERAL_SYSTEM_PROMPT, query, chat_history)
                 messages = rag_orchestrator._build_chat_messages(query, context_info["history"])
@@ -330,7 +309,7 @@ async def temporary_query_stream(
                 return
 
             # 3. Check if query is conversational greeting
-            if rag_orchestrator.is_conversational(query) and not query_image_bytes and not document_id and not chat_history:
+            if rag_orchestrator.is_conversational(query) and not document_id and not chat_history:
                 context_info = context_compactor.process_context(GENERAL_SYSTEM_PROMPT, query, chat_history)
                 messages = rag_orchestrator._build_chat_messages(query, context_info["history"])
                 meta_event = {
@@ -406,14 +385,8 @@ async def temporary_query_stream(
 
             if not is_grounded:
                 # Direct general knowledge response
-                context_info = context_compactor.process_context(
-                    GENERAL_SYSTEM_PROMPT, 
-                    query, 
-                    chat_history,
-                    query_image_str=query_image_str
-                )
-                prompt = query_image_str + query if query_image_str else query
-                messages = rag_orchestrator._build_chat_messages(prompt, context_info["history"])
+                context_info = context_compactor.process_context(GENERAL_SYSTEM_PROMPT, query, chat_history)
+                messages = rag_orchestrator._build_chat_messages(query, context_info["history"])
                 
                 meta_event = {
                     "type": "meta",
@@ -461,16 +434,14 @@ async def temporary_query_stream(
                 system_prompt=custom_sys_prompt,
                 query=query,
                 chat_history=chat_history,
-                retrieved_chunks=top_chunks,
-                query_image_str=query_image_str
+                retrieved_chunks=top_chunks
             )
             active_chunks = context_info["chunks"]
             context_str = rag_orchestrator._format_context(active_chunks)
 
             grounded_prompt = rag_orchestrator._build_grounded_prompt(
                 query=query,
-                context_str=context_str,
-                query_image_str=query_image_str
+                context_str=context_str
             )
             messages = rag_orchestrator._build_chat_messages(grounded_prompt, context_info["history"])
 
@@ -546,25 +517,22 @@ async def temporary_query_text(
     query: str = Form(...),
     document_id: Optional[str] = Form(None),
     use_documents: bool = Form(True),
-    image: Optional[UploadFile] = File(None),
     x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: AsyncSession = Depends(get_db)
 ):
     """Execute non-streaming text query inside temporary chat session."""
     session = await _require_session(session_id, x_session_token)
 
-    image_bytes = await image.read() if image else None
-    modality = "image_text" if image_bytes else "text"
+    modality = "text"
     chat_history = session.get_history()
 
     # NOTE: this non-streaming endpoint searches permanent documents only (via the orchestrator);
     # temporary documents are served by /query/stream. log_query=False guarantees nothing is
-    # written to PostgreSQL (no QueryLog row) for temporary chats.
+    # written to the database (no QueryLog row) for temporary chats.
     perm_doc_id = document_id if not document_id or not document_id.startswith("tdoc_") else None
     result = await rag_orchestrator.answer_query(
         query=query,
         db=db,
-        query_image_bytes=image_bytes,
         document_id=perm_doc_id,
         query_modality=modality,
         chat_history=chat_history,

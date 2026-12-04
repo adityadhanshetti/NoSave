@@ -1,36 +1,15 @@
+# Optional: containerised run. Most users should just double-click start.bat / run ./start.sh.
+# No database container is needed any more (embedded SQLite). Ollama runs on the host:
+#   models are auto-selected by RAM; or set OLLAMA_CHAT_MODEL / OLLAMA_EMBED_MODEL below.
 services:
-  pgvector-db:
-    image: pgvector/pgvector:pg16
-    container_name: multimodal_pgvector
-    restart: always
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-multimodal_rag}
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"   # loopback only
-    volumes:
-      - pgvector_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-multimodal_rag}"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  # Optional full-stack profile: `docker compose --profile app up -d --build`
-  # Ollama is expected to run on the host (models: qwen3-embedding:4b, qwen3:4b, qwen3-vl:4b).
   backend:
-    profiles: ["app"]
     build: ./backend
     restart: unless-stopped
-    depends_on:
-      pgvector-db:
-        condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@pgvector-db:5432/${POSTGRES_DB:-multimodal_rag}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       API_KEY: ${API_KEY:-}
+      DATABASE_URL: sqlite+aiosqlite:////srv/data/nosave.db
       UPLOAD_DIR: /srv/data/uploads
       TEMP_SESSIONS_DIR: /srv/data/temp_sessions
     extra_hosts:
@@ -41,7 +20,6 @@ services:
       - "127.0.0.1:8000:8000"
 
   frontend:
-    profiles: ["app"]
     build: ./frontend
     restart: unless-stopped
     depends_on:
@@ -50,7 +28,5 @@ services:
       - "127.0.0.1:8080:80"
 
 volumes:
-  pgvector_data:
-    driver: local
   app_data:
     driver: local

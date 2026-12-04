@@ -4,26 +4,25 @@ from pathlib import Path
 from typing import Dict, Any, List
 import structlog
 from fastapi import UploadFile
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import read_validated_upload
 from app.storage.models import Document, DocumentChunk
 from app.ingestion.docling_parser import docling_parser
 from app.ingestion.excel_parser import excel_parser
-from app.ingestion.image_processor import image_processor
 from app.providers.ollama_provider import ollama_provider
+from app.storage.vectors import encode_embedding, vector_index
 
 logger = structlog.get_logger(__name__)
 
-DOC_EXTENSIONS = {".pdf", ".docx", ".doc", ".pptx", ".txt", ".md", ".html"}
 SPREADSHEET_EXTENSIONS = {".xlsx", ".xls", ".xlsm", ".xlsb", ".csv", ".tsv"}
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 
 
 class IngestionService:
-    """Orchestrates file upload, media type detection, multimodal extraction,
-    embedding generation via qwen3-embedding:4b, and pgvector persistence.
-    Supported modalities: Documents (PDF/DOCX/TXT/MD), Spreadsheets (XLSX/XLS/CSV), and Images.
+    """Orchestrates file upload, text extraction, embedding generation (Ollama) and persistence
+    in the embedded SQLite database (float32 embeddings + FTS5 keyword index).
+    Supported: documents (PDF/DOCX/PPTX/TXT/MD/HTML) and spreadsheets (XLSX/XLS/CSV/TSV). Text only.
     """
 
     def __init__(self):
@@ -32,8 +31,6 @@ class IngestionService:
 
     def detect_file_type(self, filename: str) -> str:
         ext = Path(filename).suffix.lower()
-        if ext in IMAGE_EXTENSIONS:
-            return "image"
         if ext in SPREADSHEET_EXTENSIONS:
             return "spreadsheet"
         return "document"
@@ -71,18 +68,16 @@ class IngestionService:
                 raw_chunks = excel_parser.parse(str(saved_path))
             elif file_type == "document":
                 raw_chunks = docling_parser.parse(str(saved_path))
-            elif file_type == "image":
-                raw_chunks = await image_processor.process(str(saved_path))
 
             if not raw_chunks:
                 raise ValueError("No extractable content or chunks found in file.")
 
-            # 4. Generate multimodal embeddings via qwen3-embedding:4b
+            # 4. Generate embeddings via the configured Ollama embedding model
             texts_to_embed = [c["content"] for c in raw_chunks]
             logger.info("Generating embeddings for chunks", count=len(texts_to_embed), model=settings.OLLAMA_EMBED_MODEL)
             embeddings = await ollama_provider.get_embeddings_batch(texts_to_embed)
 
-            # 5. Persist DocumentChunk records into pgvector
+            # 5. Persist DocumentChunk records (SQLite) and mirror text into the FTS5 index
             chunk_entities = []
             for idx, (raw_c, emb) in enumerate(zip(raw_chunks, embeddings)):
                 chunk_obj = DocumentChunk(
@@ -91,7 +86,7 @@ class IngestionService:
                     chunk_type=raw_c.get("chunk_type", "text"),
                     content=raw_c["content"],
                     metadata_json=raw_c.get("metadata", {}),
-                    embedding=emb,
+                    embedding=encode_embedding(emb),
                     page_number=raw_c.get("page_number"),
                     timestamp_start=raw_c.get("timestamp_start"),
                     timestamp_end=raw_c.get("timestamp_end")
@@ -99,9 +94,17 @@ class IngestionService:
                 chunk_entities.append(chunk_obj)
 
             db.add_all(chunk_entities)
+            await db.flush()  # assigns chunk ids
+            for ch in chunk_entities:
+                await db.execute(
+                    text("INSERT INTO chunks_fts (content, chunk_id, document_id) VALUES (:c, :i, :d)"),
+                    {"c": ch.content, "i": ch.id, "d": doc_record.id}
+                )
             doc_record.status = "indexed"
-            doc_record.metadata_json["chunks_count"] = len(chunk_entities)
+            # Reassign (not mutate) so SQLAlchemy detects the JSON change
+            doc_record.metadata_json = {**(doc_record.metadata_json or {}), "chunks_count": len(chunk_entities)}
             await db.commit()
+            vector_index.invalidate()
 
             logger.info("Successfully indexed document", doc_id=doc_record.id, chunks=len(chunk_entities))
 

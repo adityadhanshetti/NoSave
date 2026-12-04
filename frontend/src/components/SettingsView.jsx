@@ -165,7 +165,7 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
             <h3 className="text-xs font-semibold text-[var(--text)] font-mono uppercase tracking-wider">
               Local RAG Engine Parameters
             </h3>
-            <p className="text-xs text-[var(--text-muted)]">Fine-tune pgvector retrieval depth and SLM generation behavior.</p>
+            <p className="text-xs text-[var(--text-muted)]">Fine-tune retrieval depth and SLM generation behavior.</p>
           </div>
         </div>
 
@@ -173,7 +173,7 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
           {/* Top-K Retrieval */}
           <div className="space-y-1.5">
             <div className="flex justify-between font-mono">
-              <span className="text-[var(--text)]">pgvector Top-K Retrieval Chunks</span>
+              <span className="text-[var(--text)]">Top-K Retrieval Chunks</span>
               <span className="text-[var(--accent)] font-bold tabular-nums">{topKRetrieval} chunks</span>
             </div>
             <input
@@ -185,7 +185,7 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
               className="w-full accent-[var(--accent)] cursor-pointer"
             />
             <p className="text-[11px] text-[var(--text-muted)]">
-              Number of top context chunks retrieved by cosine distance search in pgvector.
+              Number of top context chunks retrieved by hybrid (cosine + keyword) search.
             </p>
           </div>
 
@@ -329,7 +329,7 @@ export default function SettingsView({ onWipeAllData, sessions = [], documents =
             </div>
 
             <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              This action will permanently purge all local chat sessions stored in your PostgreSQL container. This cannot be undone.
+              This action will permanently purge all local chat sessions stored in your local database file. This cannot be undone.
             </p>
 
             <div className="space-y-1.5">

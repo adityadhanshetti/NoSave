@@ -1,10 +1,8 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, Integer, Float, DateTime, Text, ForeignKey, JSON
+from sqlalchemy import Column, String, Integer, Float, DateTime, Text, ForeignKey, JSON, LargeBinary
 from sqlalchemy.orm import relationship
-from pgvector.sqlalchemy import Vector
 from app.core.database import Base
-from app.core.config import settings
 
 
 class Document(Base):
@@ -35,8 +33,8 @@ class DocumentChunk(Base):
     content = Column(Text, nullable=False)
     metadata_json = Column(JSON, default=dict)
     
-    # Multimodal vector embedding column (pgvector)
-    embedding = Column(Vector(settings.EMBEDDING_DIMENSION), nullable=True)
+    # Embedding stored as float32 bytes (see app/storage/vectors.py); searched with numpy
+    embedding = Column(LargeBinary, nullable=True)
 
     # Optional metadata markers
     page_number = Column(Integer, nullable=True)

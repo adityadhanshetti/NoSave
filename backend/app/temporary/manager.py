@@ -109,7 +109,8 @@ class TemporarySession:
         sources: Optional[List[Dict[str, Any]]] = None,
         context_window: Optional[Dict[str, Any]] = None,
         confidence: Optional[float] = None,
-        image_url: Optional[str] = None
+        image_url: Optional[str] = None,
+        modality: str = "text"
     ) -> Dict[str, Any]:
         """Appends a conversational turn strictly in-memory."""
         self.touch()
@@ -125,6 +126,7 @@ class TemporarySession:
             "context_window": context_window or {},
             "confidence": confidence,
             "image_url": image_url,
+            "modality": modality,
             "created_at": now.isoformat(),
             "timestamp": now.strftime("%H:%M"),
             "temporary": True

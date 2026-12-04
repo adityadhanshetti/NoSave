@@ -11,7 +11,9 @@ os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["OMP_NUM_THREADS"] = "1"
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, Depends
+from fastapi.staticfiles import StaticFiles
 from app.core.security import require_api_key
 from fastapi.middleware.cors import CORSMiddleware
 import structlog
@@ -42,10 +44,10 @@ async def lifespan(app: FastAPI):
     # 2. Startup: Initialize PostgreSQL pgvector extension and all tables
     try:
         await init_db()
-        logger.info("Database, pgvector extension, and tables initialized successfully.")
+        logger.info("SQLite database and tables initialized successfully.")
     except Exception as e:
         logger.error(
-            "Database initialization failed. Ensure docker-compose pgvector container is running.",
+            "Database initialization failed. Check that the ./data folder is writable.",
             error=str(e)
         )
 
@@ -79,8 +81,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Multimodal RAG API",
     description=(
-        "Production backend for Multimodal Retrieval-Augmented Generation across Documents and Images. "
-        "Powered 100% locally by Ollama (qwen3-embedding:4b, qwen3:4b, qwen3-vl:4b), Docling, and Dockerized pgvector."
+        "Local-first text RAG over your documents. Runs 100% on your laptop: Ollama (models auto-selected "
+        "by available RAM), Docling parsing and an embedded SQLite database. No Docker or GPU required."
     ),
     version="1.0.0",
     lifespan=lifespan
@@ -105,11 +107,23 @@ app.include_router(chats_router, dependencies=_protected)
 app.include_router(temporary_chat_router, dependencies=_protected)
 
 
-@app.get("/")
-def root():
+@app.get("/api-info")
+def api_info():
     return {
         "service": settings.APP_NAME,
         "docs_url": "/docs",
         "health_url": "/health",
-        "description": "Multimodal RAG system for Documents and Images"
+        "description": "Local text RAG system for your documents"
     }
+
+
+# One-click mode: if the frontend has been built (frontend/dist), serve it from this same server,
+# so end users need only one process and one URL (http://127.0.0.1:8000). Mounted LAST so API routes win.
+_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _DIST.is_dir():
+    app.mount("/", StaticFiles(directory=str(_DIST), html=True), name="frontend")
+else:
+    @app.get("/")
+    def root():
+        return {"service": settings.APP_NAME, "docs_url": "/docs", "health_url": "/health",
+                "note": "Frontend not built. Run `npm run build` in ./frontend or use the dev server."}

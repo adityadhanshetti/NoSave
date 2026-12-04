@@ -2,31 +2,27 @@ import React from 'react';
 import { Cpu, Database, CheckCircle, ShieldCheck, HardDrive } from 'lucide-react';
 
 export default function TelemetryView({ healthData }) {
+  const present = healthData?.ollama?.required_models_present;
+  const profile = healthData?.profile;
+  const hw = healthData?.hardware;
   const models = [
     {
-      name: 'qwen3-embedding:4b',
-      role: 'Multimodal Vector Embedding',
+      name: healthData?.configured_models?.embedding || 'embedding model',
+      role: 'Text Embedding (retrieval)',
       runtime: 'Local Ollama',
-      dimension: '2560-dim',
-      active: healthData?.ollama?.required_models_present?.embed ?? true,
+      dimension: 'auto',
+      active: present?.embed ?? false,
     },
     {
-      name: 'qwen3:4b',
-      role: 'Primary Reasoning SLM',
+      name: healthData?.configured_models?.slm || 'chat model',
+      role: 'Answer Generation',
       runtime: 'Local Ollama',
-      dimension: '4B parameters',
-      active: healthData?.ollama?.required_models_present?.chat ?? true,
-    },
-    {
-      name: 'qwen3-vl:4b',
-      role: 'Vision & OCR Perception',
-      runtime: 'Local Ollama',
-      dimension: 'Visual tokens',
-      active: healthData?.ollama?.required_models_present?.vision ?? true,
+      dimension: profile ? `${profile.context_window.toLocaleString()} ctx` : '',
+      active: present?.chat ?? false,
     },
   ];
 
-  const pgvectorActive = healthData?.database?.pgvector_extension;
+  const pgvectorActive = healthData?.database?.status === 'connected';
 
   return (
     <div className="flex-1 p-6 space-y-6 overflow-y-auto max-w-4xl mx-auto bg-[var(--bg)]">
@@ -37,7 +33,7 @@ export default function TelemetryView({ healthData }) {
             <div className="flex items-center gap-2.5">
               <Database className="w-4 h-4 text-[var(--accent)]" />
               <h3 className="text-xs font-semibold text-[var(--text)] font-mono uppercase tracking-wider">
-                PostgreSQL + pgvector
+                Embedded SQLite + FTS5
               </h3>
             </div>
             <span className={`vault-badge ${pgvectorActive ? 'vault-badge-success' : 'vault-badge-neutral'}`}>
@@ -46,10 +42,10 @@ export default function TelemetryView({ healthData }) {
           </div>
 
           <div className="text-xs text-[var(--text-muted)] space-y-1 font-mono">
-            <div>Container: <span className="text-[var(--text)]">multimodal_pgvector (pg16)</span></div>
-            <div>Port: <span className="text-[var(--text)] tabular-nums">5433</span></div>
-            <div>Metric: <span className="text-[var(--text)]">Cosine Distance (&lt;=&gt;)</span></div>
-            <div>Indexing: <span className="text-[var(--text)]">HNSW (sub-linear nearest neighbor)</span></div>
+            <div>Hardware profile: <span className="text-[var(--text)]">{profile?.name || '—'}</span></div>
+            <div>RAM: <span className="text-[var(--text)] tabular-nums">{hw?.ram_gb ? `${hw.ram_gb} GB` : '—'}</span></div>
+            <div>CPU threads: <span className="text-[var(--text)] tabular-nums">{hw?.cpu_threads ?? '—'}</span></div>
+            <div>Search: <span className="text-[var(--text)]">Cosine (numpy) + FTS5 keyword, fused (RRF)</span></div>
           </div>
         </div>
 
@@ -68,7 +64,7 @@ export default function TelemetryView({ healthData }) {
 
           <div className="text-xs text-[var(--text-muted)] space-y-1 font-mono">
             <div>Upload Path: <span className="text-[var(--text)]">./data/uploads/</span></div>
-            <div>Database Volumes: <span className="text-[var(--text)]">pgvector_data (Docker)</span></div>
+            <div>Database File: <span className="text-[var(--text)]">./data/nosave.db</span></div>
             <div>Cloud Telemetry: <span className="text-[var(--success)]">0 Network Calls</span></div>
             <div>Authentication: <span className="text-[var(--text)]">None (Direct Workspace Access)</span></div>
           </div>
@@ -102,8 +98,8 @@ export default function TelemetryView({ healthData }) {
 
               <div className="flex items-center gap-4">
                 <span className="font-mono text-[11px] text-[var(--text-faint)] tabular-nums">{m.dimension}</span>
-                <span className="flex items-center gap-1 font-mono text-[11px] text-[var(--success)] font-medium">
-                  <CheckCircle className="w-3.5 h-3.5" /> Ready
+                <span className={`flex items-center gap-1 font-mono text-[11px] font-medium ${m.active ? 'text-[var(--success)]' : 'text-[var(--warning)]'}`}>
+                  <CheckCircle className="w-3.5 h-3.5" /> {m.active ? 'Ready' : 'Not installed'}
                 </span>
               </div>
             </div>

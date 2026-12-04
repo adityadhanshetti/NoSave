@@ -1,7 +1,8 @@
 from typing import List, Dict, Any
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import select, text
+from app.storage.vectors import vector_index
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 import structlog
@@ -84,7 +85,9 @@ async def delete_document(document_id: str, db: AsyncSession = Depends(get_db)):
     if doc.file_path:
         Path(doc.file_path).unlink(missing_ok=True)
 
+    await db.execute(text("DELETE FROM chunks_fts WHERE document_id = :d"), {"d": document_id})
     await db.delete(doc)
     await db.commit()
+    vector_index.invalidate()
 
     return {"success": True, "message": f"Document {document_id} and associated vectors deleted."}

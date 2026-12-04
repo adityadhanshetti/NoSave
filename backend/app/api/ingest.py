@@ -14,9 +14,9 @@ async def ingest_single_file(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
-    """Ingest a single document (PDF/DOCX/TXT/MD), spreadsheet or image (PNG/JPG/WEBP) file.
-    Extracts multimodal features, computes embeddings via qwen3-embedding:4b,
-    and indexes into PostgreSQL pgvector.
+    """Ingest a single document (PDF/DOCX/PPTX/TXT/MD/HTML) or spreadsheet (XLSX/CSV) file.
+    Extracts text, computes embeddings via the local Ollama embedding model, and indexes it
+    in the embedded SQLite database.
     """
     try:
         result = await ingestion_service.ingest_file(upload_file=file, db=db)

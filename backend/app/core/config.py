@@ -31,38 +31,33 @@ class Settings(BaseSettings):
     # Optional shared API key. When set, every /api/* request must send header X-API-Key.
     API_KEY: str = ""
 
-    # PostgreSQL & pgvector
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5433/multimodal_rag"
-    POSTGRES_USER: str = "postgres"
-    POSTGRES_PASSWORD: str = "postgres"
-    POSTGRES_DB: str = "multimodal_rag"
-    POSTGRES_PORT: int = 5433
+    # Embedded SQLite database (single local file; no Docker / database server required)
+    DATABASE_URL: str = "sqlite+aiosqlite:///./data/nosave.db"
 
-    # Ollama Models
+    # Models. Leave empty/0 to auto-select from detected RAM (see app/core/hardware.py).
+    # PROFILE can force a tier: light | standard | performance | workstation
+    PROFILE: str = ""
     OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_EMBED_MODEL: str = "qwen3-embedding:4b"
-    OLLAMA_CHAT_MODEL: str = "qwen3:4b"
-    OLLAMA_VL_MODEL: str = "qwen3-vl:4b"
-    EMBEDDING_DIMENSION: int = 2560
+    OLLAMA_EMBED_MODEL: str = ""
+    OLLAMA_CHAT_MODEL: str = ""
 
     # Similarity Threshold for RAG routing
     SIMILARITY_THRESHOLD: float = 0.40  # Meaningful relevance cutoff to avoid false grounding
 
-    # Context Window & Compaction
-    CONTEXT_WINDOW_SIZE: int = 16384  
-    COMPACTION_THRESHOLD_RATIO: float = 1.0  # Trigger compaction ONLY when the full context window of the model is met (8192 tokens)
+    # Context Window & Compaction (0 = take from hardware profile)
+    CONTEXT_WINDOW_SIZE: int = 0
+    COMPACTION_THRESHOLD_RATIO: float = 1.0  # Compact only when the whole context window is used
 
     # Ingestion & Permanent Storage
     UPLOAD_DIR: str = "./data/uploads"
     MAX_FILE_SIZE_MB: int = 50
     ALLOWED_UPLOAD_EXTENSIONS: str = (
         ".pdf,.docx,.doc,.pptx,.txt,.md,.html,"
-        ".xlsx,.xls,.xlsm,.xlsb,.csv,.tsv,"
-        ".png,.jpg,.jpeg,.webp,.bmp,.gif,.tiff"
+        ".xlsx,.xls,.xlsm,.xlsb,.csv,.tsv"
     )
     CHUNK_SIZE: int = 800
     CHUNK_OVERLAP: int = 150
-    TOP_K_RETRIEVAL: int = 10
+    TOP_K_RETRIEVAL: int = 0  # 0 = take from hardware profile
 
     # Temporary Chat (Ephemeral / Zero-Trace Isolation)
     TEMP_SESSIONS_DIR: str = "./data/temp_sessions"
@@ -75,4 +70,15 @@ class Settings(BaseSettings):
         extra = "ignore"
 
 
-settings = Settings()
+def _load_settings() -> Settings:
+    from app.core.hardware import select_profile
+    s = Settings()
+    profile = select_profile(force=s.PROFILE)
+    s.OLLAMA_CHAT_MODEL = s.OLLAMA_CHAT_MODEL or profile.chat_model
+    s.OLLAMA_EMBED_MODEL = s.OLLAMA_EMBED_MODEL or profile.embed_model
+    s.CONTEXT_WINDOW_SIZE = s.CONTEXT_WINDOW_SIZE or profile.context_window
+    s.TOP_K_RETRIEVAL = s.TOP_K_RETRIEVAL or profile.top_k
+    return s
+
+
+settings = _load_settings()

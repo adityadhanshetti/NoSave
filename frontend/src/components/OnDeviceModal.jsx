@@ -53,11 +53,11 @@ export default function OnDeviceModal({ isOpen, onClose, healthData, documents =
             </div>
             <div className="space-y-0.5 flex-1 min-w-0">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[var(--text)]">PostgreSQL 16 + pgvector</span>
-                <span className="font-mono text-[10px] text-[var(--success)]">LOCAL DOCKER</span>
+                <span className="text-xs font-semibold text-[var(--text)]">Embedded SQLite</span>
+                <span className="font-mono text-[10px] text-[var(--success)]">LOCAL FILE</span>
               </div>
               <p className="text-[11px] text-[var(--text-muted)] font-mono truncate">
-                localhost:5433 • Container: multimodal_pgvector
+                ./data/nosave.db • no server, no Docker
               </p>
               <p className="text-[11px] text-[var(--text-faint)]">
                 Stores {documents.length} indexed files, embeddings, and {sessions.length} conversational sessions.
@@ -72,10 +72,10 @@ export default function OnDeviceModal({ isOpen, onClose, healthData, documents =
             <div className="space-y-0.5 flex-1 min-w-0">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[var(--text)]">Local Ollama Runtime</span>
-                <span className="font-mono text-[10px] text-[var(--success)]">GPU OFFLOADED</span>
+                <span className="font-mono text-[10px] text-[var(--success)]">CPU OK</span>
               </div>
               <p className="text-[11px] text-[var(--text-muted)] font-mono truncate">
-                localhost:11434 • Models: qwen3-embedding, qwen3, qwen3-vl
+                localhost:11434 • Models auto-selected by your RAM
               </p>
               <p className="text-[11px] text-[var(--text-faint)]">
                 Inference runs 100% locally on your machine with zero external API calls.

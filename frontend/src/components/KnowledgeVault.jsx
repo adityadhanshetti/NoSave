@@ -109,7 +109,7 @@ export default function KnowledgeVault({
             onChange={handleFileSelect}
             className="hidden"
             disabled={isUploading}
-            accept=".pdf,.docx,.doc,.txt,.md,.html,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.xlsm,.csv,.tsv"
+            accept=".pdf,.docx,.doc,.txt,.md,.html,.pptx,.xlsx,.xls,.xlsm,.csv,.tsv"
           />
 
           {isUploading ? (
@@ -164,7 +164,7 @@ export default function KnowledgeVault({
 
                 <p className="text-[11px] text-[var(--text-muted)] font-mono">
                   {phase === 'processing'
-                    ? 'Extracting chunks, parsing tables & embedding into pgvector'
+                    ? 'Extracting chunks, parsing tables & embedding into the local database'
                     : totalBytes > 0
                       ? `${formatBytes(loadedBytes)} of ${formatBytes(totalBytes)} transferred (${progress}%)`
                       : `Transferring media to local store...`}
@@ -199,7 +199,7 @@ export default function KnowledgeVault({
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)] font-semibold animate-pulse' 
                     : 'bg-[var(--surface-2)] text-[var(--text-muted)] border-[var(--border)]'
                 }`}>
-                  2. Ingest & Embed (qwen3-embedding)
+                  2. Ingest & Embed (local model)
                 </span>
               </div>
             </div>
@@ -214,7 +214,7 @@ export default function KnowledgeVault({
                 Drop files here or click to browse
               </h4>
               <p className="text-[11px] text-[var(--text-muted)] mb-4">
-                Stored 100% locally on this device in PostgreSQL pgvector. Zero cloud telemetry.
+                Stored 100% locally on this device in an embedded SQLite file. Zero cloud telemetry.
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono">
@@ -223,9 +223,6 @@ export default function KnowledgeVault({
                 </span>
                 <span className="px-2 py-0.5 rounded-[var(--r-sm)] bg-[var(--surface-2)] text-[var(--text-muted)] border border-[var(--border)]">
                   XLSX / CSV ──► Tabular Engine
-                </span>
-                <span className="px-2 py-0.5 rounded-[var(--r-sm)] bg-[var(--surface-2)] text-[var(--text-muted)] border border-[var(--border)]">
-                  Images ──► Qwen3-VL
                 </span>
               </div>
             </div>
@@ -239,7 +236,7 @@ export default function KnowledgeVault({
               <h3 className="text-xs font-semibold text-[var(--text)] font-mono uppercase tracking-wider">
                 Indexed Documents ({documents.length})
               </h3>
-              <p className="text-[11px] text-[var(--text-muted)] mt-0.5">PostgreSQL pgvector tables and embeddings</p>
+              <p className="text-[11px] text-[var(--text-muted)] mt-0.5">Indexed documents and embeddings (SQLite)</p>
             </div>
           </div>
 
@@ -257,7 +254,7 @@ export default function KnowledgeVault({
                     </div>
                     <div className="text-[10px] font-mono text-[var(--text-muted)]">
                       {phase === 'processing' 
-                        ? '100% Uploaded • Embedding with qwen3-embedding:4b' 
+                        ? '100% Uploaded • Embedding locally' 
                         : `${formatBytes(loadedBytes)} / ${formatBytes(totalBytes)}`}
                     </div>
                   </div>
@@ -286,7 +283,7 @@ export default function KnowledgeVault({
             <div className="text-center py-12 px-4 space-y-2 vault-ambient-glow">
               <h4 className="font-display text-2xl text-[var(--text)]">Nothing leaves this device.</h4>
               <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto">
-                No files indexed yet. Upload a PDF, document, or image to store it in your air-gapped vector database.
+                No files indexed yet. Upload a PDF, document, or spreadsheet to store it in your air-gapped vector database.
               </p>
             </div>
           ) : (
@@ -325,7 +322,7 @@ export default function KnowledgeVault({
                     <button
                       onClick={() => onDeleteDocument(doc.id)}
                       className="p-1.5 rounded-[var(--r-sm)] hover:bg-[rgba(242,107,91,0.15)] text-[var(--text-muted)] hover:text-[var(--danger)] transition-colors"
-                      title="Delete from pgvector"
+                      title="Delete from local index"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -355,7 +352,7 @@ export default function KnowledgeVault({
             </div>
 
             <div className="text-[11px] font-mono text-[var(--accent)] font-semibold tabular-nums">
-              Total Chunks in pgvector: {selectedDocDetails.chunks?.length || 0}
+              Total Chunks indexed: {selectedDocDetails.chunks?.length || 0}
             </div>
 
             <div className="space-y-2.5 overflow-y-auto max-h-[calc(100vh-220px)] pr-1">

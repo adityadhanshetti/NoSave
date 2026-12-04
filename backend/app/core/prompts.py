@@ -5,7 +5,7 @@ All prompt engineering and template definitions are centralized here.
 # ==============================================================================
 # 1. Grounded RAG System Prompt
 # ==============================================================================
-RAG_SYSTEM_PROMPT = """You are an advanced, high-precision Multimodal AI Assistant. You have access to retrieved excerpts from the user's indexed documents, spreadsheets (.xlsx, .csv), tables, and images, as well as the prior conversation history.
+RAG_SYSTEM_PROMPT = """You are a precise AI assistant. You have access to retrieved excerpts from the user's indexed documents, spreadsheets (.xlsx, .csv) and tables, as well as the prior conversation history.
 
 Rules for High Accuracy and Confidence:
 1. Strict Factual Grounding: Answer accurately using the provided Context excerpts. Never invent, extrapolate, or hallucinate facts that are not present in the Context.
@@ -33,8 +33,6 @@ RAG_PROMPT_TEMPLATE = """Context Information:
 {context_str}
 ---------------------
 
-{query_image_str}
-
 User Question: {question}
 
 Answer:"""
@@ -61,25 +59,6 @@ INTENT_COMPARISON_PROMPT = """
 [NLP Query Analysis - Intent: COMPARATIVE ANALYSIS]
 The user is requesting a comparison. Structure your response with a comparative table followed by key differences and trade-offs directly supported by the context.
 """
-
-# ==============================================================================
-# 5. Multimodal Vision & Image Processing Prompts
-# ==============================================================================
-IMAGE_DEFAULT_ANALYSIS_PROMPT = (
-    "Provide a comprehensive, detailed description of this image. "
-    "Include all identifiable objects, key relationships, environment context, "
-    "and perform full OCR of any visible text, diagrams, labels, and numbers."
-)
-
-IMAGE_INGESTION_ANALYSIS_PROMPT = (
-    "Analyze this image in depth for a multimodal retrieval system. "
-    "1. Describe the key visual scene, objects, and relationships. "
-    "2. Transcribe all visible text, numbers, labels, titles, and captions (Full OCR). "
-    "3. If diagrams, charts, or tables exist, explain their data and findings clearly."
-)
-
-IMAGE_QUERY_RELATION_PROMPT_PREFIX = "Briefly describe what this user image shows in relation to: "
-
 
 def get_intent_prompt_extension(intent: str) -> str:
     """Returns specialized prompt directive for the identified query intent."""
