@@ -6,6 +6,7 @@ import structlog
 from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
+from app.core.security import read_validated_upload
 from app.storage.models import Document, DocumentChunk
 from app.ingestion.docling_parser import docling_parser
 from app.ingestion.excel_parser import excel_parser
@@ -38,13 +39,11 @@ class IngestionService:
         return "document"
 
     async def ingest_file(self, upload_file: UploadFile, db: AsyncSession) -> Dict[str, Any]:
-        filename = upload_file.filename or "unknown_file"
+        # 1. Validate (extension + size) and sanitize filename, then save to disk
+        filename, content = await read_validated_upload(upload_file)
         file_ext = Path(filename).suffix.lower()
         unique_name = f"{uuid.uuid4().hex}_{filename}"
         saved_path = self.upload_dir / unique_name
-
-        # 1. Save uploaded file to disk
-        content = await upload_file.read()
         file_size = len(content)
         saved_path.write_bytes(content)
 

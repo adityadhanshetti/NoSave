@@ -12,6 +12,25 @@ from app.nlp.reranker import nlp_reranker
 logger = structlog.get_logger(__name__)
 
 
+def _chunk_to_candidate(chunk, filename: str, cosine_score: float, fts_rank: float, match_type: str) -> Dict[str, Any]:
+    """Builds the candidate dict shared by dense and sparse retrieval stages."""
+    return {
+        "chunk_id": chunk.id,
+        "document_id": chunk.document_id,
+        "filename": filename,
+        "chunk_index": chunk.chunk_index,
+        "chunk_type": chunk.chunk_type,
+        "content": chunk.content,
+        "page_number": chunk.page_number,
+        "timestamp_start": chunk.timestamp_start,
+        "timestamp_end": chunk.timestamp_end,
+        "metadata": chunk.metadata_json or {},
+        "cosine_score": cosine_score,
+        "fts_rank": fts_rank,
+        "match_type": match_type,
+    }
+
+
 class HybridSearchEngine:
     """Production-grade NLP-Powered Hybrid Search Engine:
     1. NLP Query Analysis: NLTK stopwords, contraction expansion, intent classification, entity detection.
@@ -72,21 +91,9 @@ class HybridSearchEngine:
                 cosine_sim = max(0.0, min(1.0, 1.0 - float(dist))) if dist is not None else 0.0
                 c_id = chunk.id
                 dense_ranks[c_id] = rank
-                candidate_map[c_id] = {
-                    "chunk_id": chunk.id,
-                    "document_id": chunk.document_id,
-                    "filename": filename,
-                    "chunk_index": chunk.chunk_index,
-                    "chunk_type": chunk.chunk_type,
-                    "content": chunk.content,
-                    "page_number": chunk.page_number,
-                    "timestamp_start": chunk.timestamp_start,
-                    "timestamp_end": chunk.timestamp_end,
-                    "metadata": chunk.metadata_json or {},
-                    "cosine_score": round(cosine_sim, 4),
-                    "fts_rank": 0.0,
-                    "match_type": "semantic"
-                }
+                candidate_map[c_id] = _chunk_to_candidate(
+                    chunk, filename, cosine_score=round(cosine_sim, 4), fts_rank=0.0, match_type="semantic"
+                )
 
         # -------------------------------------------------------------
         # 3. Sparse Keyword Search (PostgreSQL Full-Text Search)
@@ -124,21 +131,9 @@ class HybridSearchEngine:
                         candidate_map[c_id]["fts_rank"] = fts_score
                         candidate_map[c_id]["match_type"] = "hybrid"
                     else:
-                        candidate_map[c_id] = {
-                            "chunk_id": chunk.id,
-                            "document_id": chunk.document_id,
-                            "filename": filename,
-                            "chunk_index": chunk.chunk_index,
-                            "chunk_type": chunk.chunk_type,
-                            "content": chunk.content,
-                            "page_number": chunk.page_number,
-                            "timestamp_start": chunk.timestamp_start,
-                            "timestamp_end": chunk.timestamp_end,
-                            "metadata": chunk.metadata_json or {},
-                            "cosine_score": 0.0,
-                            "fts_rank": fts_score,
-                            "match_type": "keyword"
-                        }
+                        candidate_map[c_id] = _chunk_to_candidate(
+                            chunk, filename, cosine_score=0.0, fts_rank=fts_score, match_type="keyword"
+                        )
             except Exception as fe:
                 logger.debug("Sparse FTS query skipped or failed", error=str(fe))
 

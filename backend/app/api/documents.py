@@ -1,6 +1,6 @@
 from typing import List, Dict, Any
 from pathlib import Path
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -13,9 +13,13 @@ router = APIRouter(prefix="/api/documents", tags=["Documents"])
 
 
 @router.get("", response_model=List[Dict[str, Any]])
-async def list_documents(db: AsyncSession = Depends(get_db)):
-    """List all ingested documents and their status."""
-    stmt = select(Document).order_by(Document.created_at.desc())
+async def list_documents(
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db)
+):
+    """List ingested documents and their status (paginated)."""
+    stmt = select(Document).order_by(Document.created_at.desc()).limit(limit).offset(offset)
     result = await db.execute(stmt)
     docs = result.scalars().all()
     

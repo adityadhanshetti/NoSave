@@ -37,3 +37,16 @@ async def init_db():
         # Import models so Base.metadata knows about them
         from app.storage.models import Document, DocumentChunk, QueryLog  # noqa
         await conn.run_sync(Base.metadata.create_all)
+        # Indexes (idempotent). The GIN expression matches the query in retrieval/vector_search.py.
+        # NOTE: no HNSW/IVFFlat on the 2560-dim embedding: pgvector indexes `vector` up to 2000 dims.
+        # To index it, store as halfvec (HNSW up to 4000 dims) or use a smaller embedding size.
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_document_chunks_fts "
+            "ON document_chunks USING GIN (to_tsvector('english', content));"
+        ))
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_document_chunks_document_id ON document_chunks (document_id);"
+        ))
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_chat_messages_session_id ON chat_messages (session_id, created_at);"
+        ))

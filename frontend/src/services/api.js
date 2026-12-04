@@ -12,7 +12,7 @@ export async function getDocuments() {
   const res = await fetch(`${BASE_URL}/api/documents`);
   if (!res.ok) throw new Error('Failed to fetch documents');
   return res.json();
-}
+} 
 
 export async function getDocumentDetails(documentId) {
   const res = await fetch(`${BASE_URL}/api/documents/${documentId}`);

@@ -60,6 +60,17 @@ class MultimodalRAGOrchestrator:
             formatted_blocks.append(f"{header}\n{c.get('content')}\n")
         return "\n".join(formatted_blocks)
 
+    def _build_grounded_prompt(self, query: str, context_str: str, query_image_str: str = "") -> str:
+        """Renders the grounded RAG user prompt (shared by persistent and temporary chats)."""
+        return PromptTemplate(
+            template=RAG_PROMPT_TEMPLATE,
+            input_variables=["context_str", "query_image_str", "question"]
+        ).format(
+            context_str=context_str,
+            query_image_str=query_image_str,
+            question=query
+        )
+
     async def _has_chunks(self, db: AsyncSession) -> bool:
         """Checks if any chunks exist in the vector database."""
         result = await db.execute(select(func.count(DocumentChunk.id)))
@@ -204,14 +215,7 @@ class MultimodalRAGOrchestrator:
         active_chunks = context_info["chunks"]
         context_str = self._format_context(active_chunks)
 
-        prompt = PromptTemplate(
-            template=RAG_PROMPT_TEMPLATE,
-            input_variables=["context_str", "query_image_str", "question"]
-        ).format(
-            context_str=context_str,
-            query_image_str=query_image_str,
-            question=query
-        )
+        prompt = self._build_grounded_prompt(query, context_str, query_image_str)
 
         messages = self._build_chat_messages(prompt, context_info["history"])
 
@@ -236,7 +240,8 @@ class MultimodalRAGOrchestrator:
         document_id: Optional[str] = None,
         query_modality: str = "text",
         chat_history: Optional[List[Dict[str, str]]] = None,
-        use_documents: bool = True
+        use_documents: bool = True,
+        log_query: bool = True
     ) -> Dict[str, Any]:
         start_time = time.time()
         logger.info("Executing adaptive multimodal query", query=query, modality=query_modality, history_turns=len(chat_history or []), use_documents=use_documents)
@@ -257,19 +262,19 @@ class MultimodalRAGOrchestrator:
 
         latency = round(time.time() - start_time, 3)
 
-        # Record query log in PostgreSQL
-        try:
-            log_record = QueryLog(
-                query_text=query,
-                query_modality=query_modality,
-                answer=answer,
-                retrieved_chunk_ids=[c.get("chunk_id") for c in plan["sources"]],
-                latency_seconds=latency
-            )
-            db.add(log_record)
-            await db.commit()
-        except Exception as log_err:
-            logger.warning("Failed to save query log", error=str(log_err))
+        # Record query log in PostgreSQL (skipped for temporary chats: zero persistence)
+        if log_query:
+            try:
+                db.add(QueryLog(
+                    query_text=query,
+                    query_modality=query_modality,
+                    answer=answer,
+                    retrieved_chunk_ids=[c.get("chunk_id") for c in plan["sources"]],
+                    latency_seconds=latency
+                ))
+                await db.commit()
+            except Exception as log_err:
+                logger.warning("Failed to save query log", error=str(log_err))
 
         return {
             "query": query,

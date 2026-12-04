@@ -11,7 +11,8 @@ os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["OMP_NUM_THREADS"] = "1"
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends
+from app.core.security import require_api_key
 from fastapi.middleware.cors import CORSMiddleware
 import structlog
 from app.core.config import settings
@@ -88,19 +89,20 @@ app = FastAPI(
 # Enable CORS for local UI and frontend clients
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Session-Token", "X-API-Key"],
 )
 
-# Register routes
+# Register routes (API routes enforce the optional API key; /health and / stay open)
 app.include_router(health_router)
-app.include_router(ingest_router)
-app.include_router(query_router)
-app.include_router(documents_router)
-app.include_router(chats_router)
-app.include_router(temporary_chat_router)
+_protected = [Depends(require_api_key)]
+app.include_router(ingest_router, dependencies=_protected)
+app.include_router(query_router, dependencies=_protected)
+app.include_router(documents_router, dependencies=_protected)
+app.include_router(chats_router, dependencies=_protected)
+app.include_router(temporary_chat_router, dependencies=_protected)
 
 
 @app.get("/")

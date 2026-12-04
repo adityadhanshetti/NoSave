@@ -14,7 +14,7 @@ async def ingest_single_file(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
-    """Ingest a single document (PDF/DOCX/TXT/MD) or image (PNG/JPG/WEBP) file.
+    """Ingest a single document (PDF/DOCX/TXT/MD), spreadsheet or image (PNG/JPG/WEBP) file.
     Extracts multimodal features, computes embeddings via qwen3-embedding:4b,
     and indexes into PostgreSQL pgvector.
     """
@@ -22,14 +22,17 @@ async def ingest_single_file(
         result = await ingestion_service.ingest_file(upload_file=file, db=db)
         return {
             "success": True,
-            "message": f"Successfully indexed {file.filename}",
+            "message": f"Successfully indexed {result.get('filename', file.filename)}",
             "data": result
         }
+    except HTTPException:
+        raise
     except Exception as e:
+        # Details go to the log, not to the client
         logger.error("API file ingestion error", error=str(e), filename=file.filename)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Ingestion failed: {str(e)}"
+            detail="Ingestion failed. See server logs for details."
         )
 
 
@@ -46,8 +49,11 @@ async def ingest_batch_files(
         try:
             res = await ingestion_service.ingest_file(upload_file=file, db=db)
             results.append(res)
+        except HTTPException as he:
+            errors.append({"filename": file.filename, "error": he.detail})
         except Exception as e:
-            errors.append({"filename": file.filename, "error": str(e)})
+            logger.error("Batch ingestion error", error=str(e), filename=file.filename)
+            errors.append({"filename": file.filename, "error": "Ingestion failed."})
 
     return {
         "success": len(errors) == 0,

@@ -21,9 +21,15 @@ class Settings(BaseSettings):
     # Application
     APP_NAME: str = "Multimodal-RAG-Backend"
     APP_ENV: str = "development"
-    DEBUG: bool = True
-    HOST: str = "0.0.0.0"
+    DEBUG: bool = False
+    HOST: str = "127.0.0.1"  # Local-first: bind to loopback; set HOST=0.0.0.0 explicitly (e.g. in Docker)
     PORT: int = 8000
+
+    # CORS: comma-separated list of allowed origins (no wildcard with credentials)
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Optional shared API key. When set, every /api/* request must send header X-API-Key.
+    API_KEY: str = ""
 
     # PostgreSQL & pgvector
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5433/multimodal_rag"
@@ -49,6 +55,11 @@ class Settings(BaseSettings):
     # Ingestion & Permanent Storage
     UPLOAD_DIR: str = "./data/uploads"
     MAX_FILE_SIZE_MB: int = 50
+    ALLOWED_UPLOAD_EXTENSIONS: str = (
+        ".pdf,.docx,.doc,.pptx,.txt,.md,.html,"
+        ".xlsx,.xls,.xlsm,.xlsb,.csv,.tsv,"
+        ".png,.jpg,.jpeg,.webp,.bmp,.gif,.tiff"
+    )
     CHUNK_SIZE: int = 800
     CHUNK_OVERLAP: int = 150
     TOP_K_RETRIEVAL: int = 10

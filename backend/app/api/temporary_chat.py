@@ -1,4 +1,5 @@
 import json
+import time
 import uuid
 from pathlib import Path
 from typing import Optional, Dict, Any, List
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 from app.core.database import get_db
 from app.core.config import settings
+from app.core.security import read_validated_upload
 from app.core.prompts import (
     GENERAL_SYSTEM_PROMPT, 
     RAG_SYSTEM_PROMPT, 
@@ -34,6 +36,28 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}
 
 class CreateTemporarySessionRequest(BaseModel):
     ttl_minutes: Optional[int] = None
+
+
+async def _require_session(session_id: str, token: Optional[str]):
+    """Resolves a temporary session. The session token is MANDATORY (a missing token is rejected,
+    not treated as 'skip validation')."""
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing X-Session-Token header for temporary chat."
+        )
+    session = await temporary_session_manager.get_session(session_id, token=token)
+    if session:
+        return session
+    if await temporary_session_manager.has_session(session_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: invalid session token for temporary chat."
+        )
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Temporary chat session not found or expired."
+    )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -76,17 +100,7 @@ async def get_temporary_chat(
             detail="Invalid temporary session ID."
         )
 
-    session = await temporary_session_manager.get_session(session_id, token=x_session_token)
-    if not session:
-        if await temporary_session_manager.has_session(session_id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access denied: invalid or missing session token for temporary chat."
-            )
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Temporary chat session not found or expired."
-        )
+    session = await _require_session(session_id, x_session_token)
 
     return {
         "id": session.session_id,
@@ -116,6 +130,12 @@ async def end_temporary_chat(
             "temporary": True,
             "message": "No active temporary session to delete."
         }
+
+    if not x_session_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing X-Session-Token header for temporary chat."
+        )
 
     if not await temporary_session_manager.has_session(session_id):
         raise HTTPException(
@@ -147,25 +167,15 @@ async def upload_temporary_file(
     """Upload an ephemeral document or image strictly into the temporary session scope.
     NEVER saved to permanent uploads directory and NEVER indexed into PostgreSQL.
     """
-    session = await temporary_session_manager.get_session(session_id, token=x_session_token)
-    if not session:
-        if await temporary_session_manager.has_session(session_id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access denied: invalid or missing session token for temporary chat."
-            )
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Temporary chat session not found or expired."
-        )
+    session = await _require_session(session_id, x_session_token)
 
-    filename = file.filename or "temp_file"
+    # Validate extension/size and sanitize filename (no path traversal)
+    filename, content = await read_validated_upload(file)
     file_ext = Path(filename).suffix.lower()
     temp_doc_id = f"tdoc_{uuid.uuid4().hex[:12]}"
     saved_temp_path = session.temp_dir / f"{temp_doc_id}_{filename}"
 
     # 1. Save uploaded file ONLY into isolated temporary session directory
-    content = await file.read()
     saved_temp_path.write_bytes(content)
 
     # Detect file type
@@ -236,7 +246,7 @@ async def upload_temporary_file(
             saved_temp_path.unlink(missing_ok=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Temporary file processing failed: {str(e)}"
+            detail="Temporary file processing failed. See server logs for details."
         )
 
 
@@ -253,18 +263,14 @@ async def temporary_query_stream(
     """Execute streaming query inside an isolated temporary chat session.
     NEVER writes messages or responses to PostgreSQL or permanent storage.
     """
-    session = await temporary_session_manager.get_session(session_id, token=x_session_token)
-    if not session:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Temporary chat session not found or expired."
-        )
+    session = await _require_session(session_id, x_session_token)
 
     image_bytes = await image.read() if image else None
     modality = "image_text" if image_bytes else "text"
     chat_history = session.get_history()
 
     async def event_generator():
+        t0 = time.time()
         full_answer = ""
         meta_info = {}
         try:
@@ -302,7 +308,7 @@ async def temporary_query_stream(
 
                 done_event = {
                     "type": "done",
-                    "latency_seconds": 0.5,
+                    "latency_seconds": round(time.time() - t0, 3),
                     "temporary": True,
                     "context_window": context_info["metrics"]
                 }
@@ -315,7 +321,7 @@ async def temporary_query_stream(
                     role="assistant",
                     content=full_answer,
                     route="direct_no_docs",
-                    latency=0.5,
+                    latency=round(time.time() - t0, 3),
                     sources=[],
                     context_window=context_info["metrics"],
                     confidence=1.0
@@ -348,7 +354,7 @@ async def temporary_query_stream(
 
                 done_event = {
                     "type": "done",
-                    "latency_seconds": 0.5,
+                    "latency_seconds": round(time.time() - t0, 3),
                     "temporary": True,
                     "context_window": context_info["metrics"]
                 }
@@ -361,7 +367,7 @@ async def temporary_query_stream(
                     role="assistant",
                     content=full_answer,
                     route="direct_conversation",
-                    latency=0.5,
+                    latency=round(time.time() - t0, 3),
                     sources=[],
                     context_window=context_info["metrics"],
                     confidence=1.0
@@ -430,7 +436,7 @@ async def temporary_query_stream(
 
                 done_event = {
                     "type": "done",
-                    "latency_seconds": 0.8,
+                    "latency_seconds": round(time.time() - t0, 3),
                     "temporary": True,
                     "context_window": context_info["metrics"]
                 }
@@ -439,7 +445,7 @@ async def temporary_query_stream(
                     role="assistant",
                     content=full_answer,
                     route="direct_general_knowledge",
-                    latency=0.8,
+                    latency=round(time.time() - t0, 3),
                     sources=[],
                     context_window=context_info["metrics"],
                     confidence=round(max_confidence, 2)
@@ -504,7 +510,7 @@ async def temporary_query_stream(
 
             done_event = {
                 "type": "done",
-                "latency_seconds": 1.2,
+                "latency_seconds": round(time.time() - t0, 3),
                 "temporary": True,
                 "context_window": context_info["metrics"]
             }
@@ -519,7 +525,7 @@ async def temporary_query_stream(
                 role="assistant",
                 content=full_answer,
                 route="grounded_rag",
-                latency=1.2,
+                latency=round(time.time() - t0, 3),
                 sources=sources_summary,
                 context_window=context_info["metrics"],
                 confidence=round(max_confidence, 2)
@@ -529,7 +535,7 @@ async def temporary_query_stream(
 
         except Exception as e:
             logger.error("Temporary stream query error", session_id=session_id, error=str(e))
-            yield f"data: {json.dumps({'type': 'error', 'error': str(e)})}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'error': 'Query failed. See server logs for details.'})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
@@ -545,44 +551,25 @@ async def temporary_query_text(
     db: AsyncSession = Depends(get_db)
 ):
     """Execute non-streaming text query inside temporary chat session."""
-    session = await temporary_session_manager.get_session(session_id, token=x_session_token)
-    if not session:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Temporary chat session not found or expired."
-        )
+    session = await _require_session(session_id, x_session_token)
 
     image_bytes = await image.read() if image else None
     modality = "image_text" if image_bytes else "text"
     chat_history = session.get_history()
 
-    # Search temporary documents in session (if enabled)
-    temp_candidates = []
-    if use_documents and session.documents and document_id not in ("none", "null", "false"):
-        q_emb = await ollama_provider.get_embedding(query)
-        temp_candidates = session.search_temporary_chunks(q_emb, top_k=settings.TOP_K_RETRIEVAL)
-
-    # Search permanent documents (read-only, if enabled)
-    perm_candidates = []
-    if use_documents and document_id not in ("none", "null", "false"):
-        perm_candidates = await vector_search.search(
-            query_text=query,
-            db=db,
-            top_k=settings.TOP_K_RETRIEVAL,
-            document_id=document_id if not document_id or not document_id.startswith("tdoc_") else None
-        )
-
-    candidates = temp_candidates + perm_candidates
-    candidates.sort(key=lambda x: x.get("confidence_score", 0.0), reverse=True)
-
+    # NOTE: this non-streaming endpoint searches permanent documents only (via the orchestrator);
+    # temporary documents are served by /query/stream. log_query=False guarantees nothing is
+    # written to PostgreSQL (no QueryLog row) for temporary chats.
+    perm_doc_id = document_id if not document_id or not document_id.startswith("tdoc_") else None
     result = await rag_orchestrator.answer_query(
         query=query,
         db=db,
         query_image_bytes=image_bytes,
-        document_id=document_id,
+        document_id=perm_doc_id,
         query_modality=modality,
         chat_history=chat_history,
-        use_documents=use_documents
+        use_documents=use_documents,
+        log_query=False
     )
 
     # Add turn ONLY to in-memory session

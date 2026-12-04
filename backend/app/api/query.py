@@ -30,6 +30,8 @@ async def get_or_create_session(session_id: Optional[str], default_title: str, d
         session = result.scalar_one_or_none()
         if session:
             return session
+        # An explicit but unknown id must not silently spawn a different session
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat session not found")
 
     # Create a new session in PostgreSQL
     title = default_title[:32] + ("..." if len(default_title) > 32 else "") if default_title else "New Chat"
@@ -119,7 +121,7 @@ async def query_text(
         logger.error("Text query failed", error=str(e), query=query)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Query failed: {str(e)}"
+            detail="Query failed. See server logs for details."
         )
 
 
@@ -190,6 +192,6 @@ async def query_stream(
 
         except Exception as e:
             logger.error("Streaming query failed", error=str(e))
-            yield f"data: {json.dumps({'type': 'error', 'error': str(e)})}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'error': 'Query failed. See server logs for details.'})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

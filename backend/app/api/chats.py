@@ -1,8 +1,8 @@
 from typing import List, Dict, Any, Optional
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
@@ -22,15 +22,26 @@ class UpdateSessionRequest(BaseModel):
 
 
 @router.get("", response_model=List[Dict[str, Any]])
-async def list_chat_sessions(db: AsyncSession = Depends(get_db)):
+async def list_chat_sessions(
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db)
+):
     """List all chat sessions stored in PostgreSQL pgvector database, ordered by latest update."""
-    stmt = (
-        select(ChatSession)
-        .options(selectinload(ChatSession.messages))
-        .order_by(ChatSession.updated_at.desc())
+    # Count messages in SQL instead of loading every message row
+    count_sq = (
+        select(func.count(ChatMessage.id))
+        .where(ChatMessage.session_id == ChatSession.id)
+        .correlate(ChatSession)
+        .scalar_subquery()
     )
-    result = await db.execute(stmt)
-    sessions = result.scalars().all()
+    stmt = (
+        select(ChatSession, count_sq.label("message_count"))
+        .order_by(ChatSession.updated_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    rows = (await db.execute(stmt)).all()
 
     return [
         {
@@ -38,9 +49,9 @@ async def list_chat_sessions(db: AsyncSession = Depends(get_db)):
             "title": s.title,
             "created_at": s.created_at.isoformat() if s.created_at else None,
             "updated_at": s.updated_at.isoformat() if s.updated_at else None,
-            "message_count": len(s.messages)
+            "message_count": count
         }
-        for s in sessions
+        for s, count in rows
     ]
 
 
