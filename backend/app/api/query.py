@@ -59,6 +59,7 @@ async def query_text(
     session_id: Optional[str] = Form(None),
     document_id: Optional[str] = Form(None),
     use_documents: bool = Form(True),
+    use_web: Optional[bool] = Form(None),
     db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
     """Execute an adaptive text query with conversational memory loaded from the local database."""
@@ -78,7 +79,8 @@ async def query_text(
             document_id=document_id,
             query_modality=modality,
             chat_history=chat_history,
-            use_documents=use_documents
+            use_documents=use_documents,
+            use_web=use_web
         )
 
         # 4. Persist current conversational turn to PostgreSQL
@@ -97,7 +99,9 @@ async def query_text(
             sources_json={
                 "sources": result.get("sources", []),
                 "context_window": result.get("context_window", {}),
-                "confidence": result.get("confidence", 0.0)
+                "confidence": result.get("confidence", 0.0),
+                "web": result.get("web"),
+                "provider": result.get("provider")
             }
         )
         db.add_all([user_msg, asst_msg])
@@ -128,6 +132,7 @@ async def query_stream(
     session_id: Optional[str] = Form(None),
     document_id: Optional[str] = Form(None),
     use_documents: bool = Form(True),
+    use_web: Optional[bool] = Form(None),
     db: AsyncSession = Depends(get_db)
 ):
     """Execute a query with progressive streaming and full conversational memory."""
@@ -146,7 +151,8 @@ async def query_stream(
                 document_id=document_id,
                 query_modality=modality,
                 chat_history=chat_history,
-                use_documents=use_documents
+                use_documents=use_documents,
+                use_web=use_web
             ):
                 if item.get("type") == "meta":
                     meta_info = item
@@ -171,7 +177,9 @@ async def query_stream(
                             sources_json={
                                 "sources": meta_info.get("sources", []),
                                 "context_window": meta_info.get("context_window", {}),
-                                "confidence": meta_info.get("confidence", 0.0)
+                                "confidence": meta_info.get("confidence", 0.0),
+                                "web": meta_info.get("web"),
+                                "provider": item.get("provider")
                             }
                         )
                         db.add_all([user_msg, asst_msg])

@@ -4,6 +4,8 @@ from sqlalchemy import text
 from app.core.database import get_db
 from app.core.hardware import describe
 from app.providers.ollama_provider import ollama_provider
+from app.providers.llm_router import llm_router
+from app.services.web_search import web_search
 from app.core.config import settings
 
 router = APIRouter(tags=["Health"])
@@ -19,7 +21,8 @@ async def health_check(db: AsyncSession = Depends(get_db)):
     except Exception:
         db_status = "error"
 
-    ollama_health = await ollama_provider.check_health()
+    llm = await llm_router.status()
+    ollama_health = llm["ollama"]
     info = describe()
 
     return {
@@ -27,6 +30,14 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         "service": settings.APP_NAME,
         "database": {"status": db_status, "engine": "sqlite"},
         "ollama": ollama_health,
+        "llm": llm,
+        "web_search": {
+            "enabled": settings.WEB_SEARCH_ENABLED,
+            "available": web_search.available,
+            "providers": web_search.providers(),
+            "auto": settings.WEB_SEARCH_AUTO,
+        },
+        "pii": {"enabled": settings.PII_ENABLED},
         "configured_models": {
             "embedding": settings.OLLAMA_EMBED_MODEL,
             "slm": settings.OLLAMA_CHAT_MODEL

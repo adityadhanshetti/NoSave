@@ -18,6 +18,7 @@ from app.core.prompts import (
 )
 from app.temporary.manager import temporary_session_manager, TemporaryDocument
 from app.providers.ollama_provider import ollama_provider
+from app.providers.llm_router import llm_router
 from app.rag.orchestrator import rag_orchestrator
 from app.rag.context_manager import context_compactor
 from app.retrieval.vector_search import vector_search
@@ -278,7 +279,7 @@ async def temporary_query_stream(
                 meta_info = meta_event
                 yield f"data: {json.dumps(meta_event)}\n\n"
 
-                async for token in ollama_provider.stream_response(
+                async for token in llm_router.stream_response(
                     system_prompt=GENERAL_SYSTEM_PROMPT,
                     messages=messages
                 ):
@@ -324,7 +325,7 @@ async def temporary_query_stream(
                 meta_info = meta_event
                 yield f"data: {json.dumps(meta_event)}\n\n"
 
-                async for token in ollama_provider.stream_response(
+                async for token in llm_router.stream_response(
                     system_prompt=GENERAL_SYSTEM_PROMPT,
                     messages=messages
                 ):
@@ -400,7 +401,7 @@ async def temporary_query_stream(
                 meta_info = meta_event
                 yield f"data: {json.dumps(meta_event)}\n\n"
 
-                async for token in ollama_provider.stream_response(
+                async for token in llm_router.stream_response(
                     system_prompt=GENERAL_SYSTEM_PROMPT,
                     messages=messages
                 ):
@@ -472,7 +473,7 @@ async def temporary_query_stream(
             meta_info = meta_event
             yield f"data: {json.dumps(meta_event)}\n\n"
 
-            async for token in ollama_provider.stream_response(
+            async for token in llm_router.stream_response(
                 system_prompt=custom_sys_prompt,
                 messages=messages
             ):
@@ -537,7 +538,8 @@ async def temporary_query_text(
         query_modality=modality,
         chat_history=chat_history,
         use_documents=use_documents,
-        log_query=False
+        log_query=False,
+        use_web=False  # temporary chats never touch the network
     )
 
     # Add turn ONLY to in-memory session

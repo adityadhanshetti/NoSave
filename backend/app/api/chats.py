@@ -112,6 +112,8 @@ async def get_chat_session(session_id: str, db: AsyncSession = Depends(get_db)):
                 "sources": (m.sources_json.get("sources", []) if isinstance(m.sources_json, dict) else (m.sources_json or [])),
                 "context_window": (m.sources_json.get("context_window", {}) if isinstance(m.sources_json, dict) else {}),
                 "confidence": (m.sources_json.get("confidence") if isinstance(m.sources_json, dict) else None),
+                "web": (m.sources_json.get("web") if isinstance(m.sources_json, dict) else None),
+                "provider": (m.sources_json.get("provider") if isinstance(m.sources_json, dict) else None),
                 "created_at": m.created_at.isoformat() if m.created_at else None,
                 "timestamp": m.created_at.strftime("%H:%M") if m.created_at else ""
             }

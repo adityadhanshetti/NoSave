@@ -17,7 +17,9 @@ import {
   Paperclip,
   FileText,
   BookOpen,
-  BookX
+  BookX,
+  Globe,
+  ExternalLink
 } from 'lucide-react';
 import { streamQueryText, streamTemporaryQueryText, uploadTemporaryFile } from '../services/api';
 import MarkdownRenderer from './MarkdownRenderer';
@@ -42,6 +44,7 @@ export default function QueryStudio({
   const [inputText, setInputText] = useState('');
   const [selectedDocId, setSelectedDocId] = useState('');
   const [useDocuments, setUseDocuments] = useState(true);
+  const [useWeb, setUseWeb] = useState(false);
   const [isStreamingActive, setIsStreamingActive] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [tempUploadState, setTempUploadState] = useState(null); // { isUploading, progress, fileName, error }
@@ -243,6 +246,7 @@ export default function QueryStudio({
       sessionId: sessionId,
       documentId: effectiveDocId,
       useDocuments: activeUseDocs,
+      useWeb: useWeb && !isTemporary,
       onMeta: (meta) => {
         if (meta?.session_id) {
           currentActiveSessionId = meta.session_id;
@@ -254,6 +258,7 @@ export default function QueryStudio({
             sources: meta.sources || [],
             route: meta.route || '',
             confidence: meta.confidence || 0,
+            web: meta.web || null,
             context_window: meta.context_window || null
           }
         } : null);
@@ -268,7 +273,8 @@ export default function QueryStudio({
           }
         } : null);
       },
-      onDone: () => {
+      onDone: (done) => {
+        setLiveStreamMsg((prev) => prev ? { ...prev, assistant: { ...prev.assistant, provider: done?.provider } } : null);
         setIsStreamingActive(false);
         setLiveStreamMsg(null);
         onConversationUpdated?.(currentActiveSessionId);
@@ -421,16 +427,30 @@ export default function QueryStudio({
                   <div className={`space-y-1.5 max-w-[85%] ${isUser ? 'items-end' : 'items-start'}`}>
                     {/* Header info */}
                     <div className={`flex items-center gap-2 text-[10px] font-mono text-[var(--text-faint)] flex-wrap ${isUser ? 'justify-end' : 'justify-start'}`}>
-                      <span>{isUser ? 'You' : 'Qwen3:4b (Local)'}</span>
+                      <span>{isUser ? 'You' : (msg.provider === 'colibri' ? 'Colibri (Local)' : 'Ollama (Local)')}</span>
                       {msg.route && (
                         <span className={`vault-badge !text-[9px] ${
                           msg.route.includes('rag') ? 'vault-badge-accent' :
                           msg.route.includes('no_docs') ? 'bg-[var(--surface-3)] text-[var(--text-muted)] border border-[var(--border)]' :
                           'vault-badge-accent'
                         }`}>
-                          {msg.route.includes('rag') ? 'Grounded RAG' : 
+                          {msg.route === 'rag_plus_web' ? 'Docs + Web' :
+                           msg.route === 'web_search' ? 'Web Search' :
+                           msg.route.includes('rag') ? 'Grounded RAG' : 
                            msg.route.includes('no_docs') ? 'Direct AI (No Docs)' : 
                            'Direct AI'}
+                        </span>
+                      )}
+                      {msg.web && (msg.web.query_sent || msg.web.blocked || msg.web.error) && (
+                        <span
+                          className={`vault-badge !text-[9px] ${msg.web.used ? 'vault-badge-success' : 'bg-[rgba(235,160,50,0.15)] text-[#EBA032] border-[rgba(235,160,50,0.3)]'}`}
+                          title={msg.web.reason || msg.web.error || `Only this sanitized query left your device: "${msg.web.query_sent}"`}
+                        >
+                          <Globe className="w-2.5 h-2.5 inline mr-1" />
+                          {msg.web.used
+                            ? `Web: ${msg.web.provider}${msg.web.cached ? ' (cached)' : ''}`
+                            : (msg.web.blocked ? 'Web blocked (private data)' : 'Web unavailable')}
+                          {msg.web.pii_removed && Object.keys(msg.web.pii_removed).length > 0 && ' · PII removed'}
                         </span>
                       )}
                       {msg.confidence !== undefined && msg.confidence > 0 && (
@@ -527,6 +547,20 @@ export default function QueryStudio({
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {msg.sources.map((src, sIdx) => (
+                            src.chunk_type === 'web' ? (
+                              <a
+                                key={sIdx}
+                                href={src.url || src.metadata?.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-2 py-1 rounded-[var(--r-sm)] bg-[var(--surface-1)] hover:bg-[var(--surface-3)] text-[10px] text-[var(--text)] flex items-center gap-1.5 transition-colors border border-[var(--border)]"
+                                title={src.title || src.filename}
+                              >
+                                <span className="text-[var(--accent)] font-bold">{src.metadata?.web_id || 'W'}</span>
+                                <span className="truncate max-w-[160px]">{src.filename}</span>
+                                <ExternalLink className="w-3 h-3 text-[var(--text-muted)]" />
+                              </a>
+                            ) : (
                             <button
                               key={sIdx}
                               onClick={() => {
@@ -543,6 +577,7 @@ export default function QueryStudio({
                                 </span>
                               )}
                             </button>
+                            )
                           ))}
                         </div>
                       </div>
@@ -702,6 +737,25 @@ export default function QueryStudio({
                         <span>Docs: <strong className="text-[var(--text-faint)]">OFF</strong></span>
                       </>
                     )}
+                  </button>
+
+                  {/* Web search toggle (not available in temporary chats: nothing may leave the device) */}
+                  <button
+                    type="button"
+                    disabled={isTemporary}
+                    onClick={() => setUseWeb((v) => !v)}
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-[var(--r-sm)] border text-[10px] font-mono transition-all shadow-xs ${
+                      isTemporary ? 'opacity-40 cursor-not-allowed bg-[var(--surface-2)] text-[var(--text-faint)] border-[var(--border)]' :
+                      useWeb
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/35 font-semibold cursor-pointer'
+                        : 'bg-[var(--surface-2)] text-[var(--text-muted)] hover:text-[var(--text)] border-[var(--border)] cursor-pointer'
+                    }`}
+                    title={isTemporary
+                      ? 'Web search is disabled in temporary chats.'
+                      : 'Web search: only a PII-scrubbed search query leaves your device (never your documents or chat).'}
+                  >
+                    <Globe className="w-3 h-3" />
+                    <span>Web: <strong>{useWeb && !isTemporary ? 'ON' : 'OFF'}</strong></span>
                   </button>
 
                   {/* Optional Document constraint dropdown (Combined temporary + permanent documents) */}

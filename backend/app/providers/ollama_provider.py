@@ -3,20 +3,36 @@ import httpx
 from typing import List, Dict, Any, Optional, AsyncGenerator
 import structlog
 from app.core.config import settings
+from app.security.egress import assert_destination_allowed, is_local_url
+from app.security.pii import pii_engine
 
 logger = structlog.get_logger(__name__)
 
 
 class OllamaProvider:
-    """Provider for a local Ollama instance. Models come from settings (auto-selected by RAM):
+    """Provider for an Ollama instance (normally local). Models come from settings (auto-selected by RAM):
     - OLLAMA_EMBED_MODEL: text embeddings (default nomic-embed-text)
     - OLLAMA_CHAT_MODEL: answer generation (default qwen3:1.7b / qwen3:4b / qwen3:8b by hardware tier)
     Text only; no vision model is required.
+
+    Ollama is the always-available fallback behind Colibri (see llm_router.py) and the only embedding
+    backend. If it is pointed at a non-local host the egress guard applies.
     """
+
+    name = "ollama"
 
     def __init__(self, base_url: str = settings.OLLAMA_BASE_URL):
         self.base_url = base_url.rstrip("/")
+        self._transport: Optional[httpx.AsyncBaseTransport] = None  # injectable for tests
 
+    def _client(self, timeout: float = 180.0) -> httpx.AsyncClient:
+        return httpx.AsyncClient(timeout=timeout, transport=self._transport)
+
+    @property
+    def is_local(self) -> bool:
+        return is_local_url(self.base_url)
+
+    # ------------------------------------------------------------------ embeddings
     async def get_embedding(self, text: str) -> List[float]:
         """Generates embedding for a single text using the configured embedding model."""
         embeddings = await self.get_embeddings_batch([text])
@@ -26,17 +42,17 @@ class OllamaProvider:
         """Generates embeddings for a batch of texts using Ollama embed endpoint in micro-batches."""
         if not texts:
             return []
+        assert_destination_allowed(self.base_url, "Embedding endpoint")
+        if not self.is_local and settings.PII_ENABLED:
+            texts = [pii_engine.redact(t, mode="mask").text for t in texts]
 
         all_embeddings: List[List[float]] = []
         url = f"{self.base_url}/api/embed"
-        
-        async with httpx.AsyncClient(timeout=180.0) as client:
+
+        async with self._client() as client:
             for i in range(0, len(texts), batch_size):
                 sub_batch = texts[i:i + batch_size]
-                payload = {
-                    "model": settings.OLLAMA_EMBED_MODEL,
-                    "input": sub_batch
-                }
+                payload = {"model": settings.OLLAMA_EMBED_MODEL, "input": sub_batch}
                 try:
                     response = await client.post(url, json=payload)
                     if response.status_code == 200:
@@ -57,95 +73,78 @@ class OllamaProvider:
 
         return all_embeddings
 
+    # ------------------------------------------------------------------ chat
+    def _chat_payload(self, stream: bool, prompt, system_prompt, messages) -> Dict[str, Any]:
+        chat_messages = []
+        if system_prompt:
+            chat_messages.append({"role": "system", "content": system_prompt})
+        if messages:
+            chat_messages.extend(messages)
+        elif prompt:
+            chat_messages.append({"role": "user", "content": prompt})
+        return {
+            "model": settings.OLLAMA_CHAT_MODEL,
+            "messages": chat_messages,
+            "think": False,  # skip qwen3 reasoning traces: much faster on CPU-only laptops
+            "stream": stream,
+            "options": {
+                "temperature": 0.1,
+                "top_p": 0.9,
+                "num_ctx": settings.CONTEXT_WINDOW_SIZE,
+                "repeat_penalty": 1.1
+            }
+        }
+
     async def generate_response(
-        self, 
-        prompt: Optional[str] = None, 
+        self,
+        prompt: Optional[str] = None,
         system_prompt: Optional[str] = None,
         messages: Optional[List[Dict[str, str]]] = None
     ) -> str:
-        """Generates reasoning and synthesis text using the main SLM qwen3:4b with full chat history memory."""
-        url = f"{self.base_url}/api/chat"
-        
-        chat_messages = []
-        if system_prompt:
-            chat_messages.append({"role": "system", "content": system_prompt})
-
-        if messages:
-            chat_messages.extend(messages)
-        elif prompt:
-            chat_messages.append({"role": "user", "content": prompt})
-
-        payload = {
-            "model": settings.OLLAMA_CHAT_MODEL,
-            "messages": chat_messages,
-            "think": False,  # skip qwen3 reasoning traces: much faster on CPU-only laptops
-            "stream": False,
-            "options": {
-                "temperature": 0.1,
-                "top_p": 0.9,
-                "num_ctx": settings.CONTEXT_WINDOW_SIZE,
-                "repeat_penalty": 1.1
-            }
-        }
-
-        async with httpx.AsyncClient(timeout=180.0) as client:
+        """Generates the full answer text with the configured chat model."""
+        payload = self._chat_payload(False, prompt, system_prompt, messages)
+        async with self._client() as client:
             try:
-                response = await client.post(url, json=payload)
+                response = await client.post(f"{self.base_url}/api/chat", json=payload)
                 response.raise_for_status()
                 data = response.json()
+                if data.get("error"):
+                    raise RuntimeError(data["error"])
                 return data.get("message", {}).get("content", "").strip()
             except Exception as e:
-                logger.error("Failed to generate response via Qwen3 SLM", error=str(e))
-                raise RuntimeError(f"Qwen3 SLM generation error: {e}")
+                logger.error("Failed to generate response via Ollama", error=str(e))
+                raise RuntimeError(f"Ollama generation error: {e}")
 
     async def stream_response(
-        self, 
-        prompt: Optional[str] = None, 
+        self,
+        prompt: Optional[str] = None,
         system_prompt: Optional[str] = None,
         messages: Optional[List[Dict[str, str]]] = None
     ) -> AsyncGenerator[str, None]:
-        """Streams tokens from Qwen3:4b token by token with conversational memory."""
-        url = f"{self.base_url}/api/chat"
-        
-        chat_messages = []
-        if system_prompt:
-            chat_messages.append({"role": "system", "content": system_prompt})
-
-        if messages:
-            chat_messages.extend(messages)
-        elif prompt:
-            chat_messages.append({"role": "user", "content": prompt})
-
-        payload = {
-            "model": settings.OLLAMA_CHAT_MODEL,
-            "messages": chat_messages,
-            "think": False,  # skip qwen3 reasoning traces: much faster on CPU-only laptops
-            "stream": True,
-            "options": {
-                "temperature": 0.1,
-                "top_p": 0.9,
-                "num_ctx": settings.CONTEXT_WINDOW_SIZE,
-                "repeat_penalty": 1.1
-            }
-        }
-
-        async with httpx.AsyncClient(timeout=180.0) as client:
-            async with client.stream("POST", url, json=payload) as response:
-                response.raise_for_status()
+        """Streams tokens from the configured chat model with conversational memory."""
+        payload = self._chat_payload(True, prompt, system_prompt, messages)
+        async with self._client() as client:
+            async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response:
+                if response.status_code >= 400:
+                    body = (await response.aread()).decode("utf-8", "ignore")[:300]
+                    raise RuntimeError(f"Ollama HTTP {response.status_code}: {body}")
                 async for line in response.aiter_lines():
                     if not line:
                         continue
                     try:
                         chunk_data = json.loads(line)
-                        content = chunk_data.get("message", {}).get("content", "")
-                        if content:
-                            yield content
-                    except Exception:
+                    except ValueError:
                         continue
+                    if chunk_data.get("error"):
+                        raise RuntimeError(f"Ollama error: {chunk_data['error']}")
+                    content = chunk_data.get("message", {}).get("content", "")
+                    if content:
+                        yield content
 
+    # ------------------------------------------------------------------ health
     async def check_health(self) -> Dict[str, Any]:
         """Checks connection to Ollama and available models."""
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with self._client(timeout=5.0) as client:
             try:
                 res = await client.get(f"{self.base_url}/api/tags")
                 if res.status_code == 200:

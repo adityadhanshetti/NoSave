@@ -133,6 +133,7 @@ export async function streamQueryText({
   sessionId = null, 
   documentId = null, 
   useDocuments = true,
+  useWeb = false,
   onMeta,
   onToken, 
   onDone, 
@@ -143,6 +144,7 @@ export async function streamQueryText({
   if (sessionId) formData.append('session_id', sessionId);
   if (documentId) formData.append('document_id', documentId);
   formData.append('use_documents', useDocuments ? 'true' : 'false');
+  if (useWeb) formData.append('use_web', 'true');
 
   try {
     const res = await fetch(`${BASE_URL}/api/query/stream`, {

@@ -31,8 +31,36 @@ class Settings(BaseSettings):
     # Optional shared API key. When set, every /api/* request must send header X-API-Key.
     API_KEY: str = ""
 
-    # Embedded SQLite database (single local file; no Docker / database server required)
+    # Embedded SQLite database (single local file; no Docker / database server required).
+    # A legacy PostgreSQL URL left over in an old .env is ignored (see _load_settings).
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/nosave.db"
+
+    # ---- LLM routing: Colibri first, Ollama as automatic fallback --------------------------
+    # Colibri (github.com/JustVugg/colibri) exposes an OpenAI-compatible API via `coli serve`.
+    COLIBRI_ENABLED: bool = True
+    COLIBRI_BASE_URL: str = "http://127.0.0.1:8100/v1"   # set to wherever `coli serve` listens
+    COLIBRI_MODEL: str = ""            # empty = first model reported by /v1/models
+    COLIBRI_API_KEY: str = ""          # optional Bearer token
+    COLIBRI_CONNECT_TIMEOUT: float = 3.0
+    COLIBRI_READ_TIMEOUT: float = 120.0
+    COLIBRI_COOLDOWN_SECONDS: int = 30  # after a failure, skip Colibri for this long
+
+    # Anything that is not loopback "leaves the machine". Remote LLM endpoints are refused unless
+    # explicitly allowed, and then every prompt is PII-redacted first.
+    ALLOW_REMOTE_LLM: bool = False
+
+    # ---- PII protection (applies to everything that leaves the machine) ---------------------
+    PII_ENABLED: bool = True
+
+    # ---- Web search (optional; queries are PII-scrubbed before they leave the machine) ------
+    WEB_SEARCH_ENABLED: bool = True
+    WEB_SEARCH_AUTO: bool = False       # True: search the web automatically for time-sensitive questions
+    TAVILY_API_KEY: str = ""            # https://tavily.com ; best quality, needs a key
+    SEARXNG_URL: str = ""               # optional self-hosted SearXNG, e.g. http://127.0.0.1:8888
+    WEB_FALLBACK_DUCKDUCKGO: bool = True  # keyless best-effort fallback
+    WEB_MAX_RESULTS: int = 5
+    WEB_TIMEOUT_SECONDS: float = 8.0
+    WEB_CACHE_TTL_SECONDS: int = 600
 
     # Models. Leave empty/0 to auto-select from detected RAM (see app/core/hardware.py).
     # PROFILE can force a tier: light | standard | performance | workstation
@@ -73,6 +101,9 @@ class Settings(BaseSettings):
 def _load_settings() -> Settings:
     from app.core.hardware import select_profile
     s = Settings()
+    if s.DATABASE_URL.lower().startswith("postgres"):
+        # Old installs had PostgreSQL+pgvector; the app now uses embedded SQLite.
+        s.DATABASE_URL = "sqlite+aiosqlite:///./data/nosave.db"
     profile = select_profile(force=s.PROFILE)
     s.OLLAMA_CHAT_MODEL = s.OLLAMA_CHAT_MODEL or profile.chat_model
     s.OLLAMA_EMBED_MODEL = s.OLLAMA_EMBED_MODEL or profile.embed_model

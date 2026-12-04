@@ -2,6 +2,7 @@ from pathlib import Path
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
+from sqlalchemy.pool import NullPool
 from app.core.config import settings
 
 # SQLite lives in a single local file: no Docker, no database server.
@@ -10,7 +11,9 @@ if settings.DATABASE_URL.startswith("sqlite"):
     if _db_file and _db_file != ":memory:":
         Path(_db_file).parent.mkdir(parents=True, exist_ok=True)
 
-engine = create_async_engine(settings.DATABASE_URL, echo=False, future=True)
+# NullPool: opening a local SQLite file is microseconds, and it avoids connections crossing event loops.
+_pool = {"poolclass": NullPool} if settings.DATABASE_URL.startswith("sqlite") else {}
+engine = create_async_engine(settings.DATABASE_URL, echo=False, future=True, **_pool)
 
 
 @event.listens_for(engine.sync_engine, "connect")

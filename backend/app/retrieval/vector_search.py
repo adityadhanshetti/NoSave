@@ -156,6 +156,9 @@ class HybridSearchEngine:
 
             cosine = item["cosine_score"]
             fts = min(1.0, item["fts_rank"] / 1.5)
+            if item["match_type"] == "hybrid":
+                # BM25 is ~0 on small collections (IDF collapses); agreement of both retrievers is still evidence
+                fts = max(fts, 0.3)
 
             if item["match_type"] == "hybrid":
                 confidence = 0.55 * cosine + 0.35 * fts + 0.15
